@@ -15,6 +15,16 @@ import re
 import subprocess
 import sys
 import ollama
+try:
+    from .mcp_adapter import (
+        discover_mcp_tools,
+        execute_mcp_tool,
+    )
+except ImportError:
+    from mcp_adapter import (
+        discover_mcp_tools,
+        execute_mcp_tool,
+    )
 
 # ============================================================
 # CONFIGURATION
@@ -1020,6 +1030,11 @@ def run_agent(messages):
     """
     MAX_TOOL_ROUNDS = 10
     tool_round = 0
+    mcp_tools = discover_mcp_tools()
+    mcp_tool_names = {
+        tool["function"]["name"]
+        for tool in mcp_tools
+    }
     while True:
         tool_round += 1
         if tool_round > MAX_TOOL_ROUNDS:
@@ -1042,7 +1057,7 @@ def run_agent(messages):
                 debug_project,
                 propose_and_apply,
                 ask_project,
-            ],
+            ] + mcp_tools,
         )
         assistant_message = response.message
         # ----------------------------------------------------
@@ -1111,40 +1126,61 @@ def run_agent(messages):
             print(
                 f"[Arguments: {arguments}]"
             )
+
             # ------------------------------------------------
-            # Find tool
+            # Find and execute the requested tool
             # ------------------------------------------------
-            function_to_call = (
-                AVAILABLE_TOOLS.get(
-                    tool_name
-                )
-            )
-            if function_to_call is None:
-                result = (
-                    f"Unknown tool requested: "
-                    f"{tool_name}"
-                )
-            else:
+            if tool_name in mcp_tool_names:
                 try:
-                    result = (
-                        function_to_call(
-                            **arguments
-                        )
-                    )
-                except TypeError as error:
-                    result = (
-                        f"Invalid arguments for "
-                        f"tool '{tool_name}': "
-                        f"{error}"
+                    result = execute_mcp_tool(
+                        tool_name,
+                        arguments,
                     )
                 except Exception as error:
                     result = (
-                        f"Tool execution error: "
-                        f"{error}"
+                        f"MCP tool execution error for "
+                        f"'{tool_name}': {error}"
                     )
-            print(
-                "[Tool completed]"
+            else:
+                function_to_call = AVAILABLE_TOOLS.get(
+                    tool_name
+                )
+
+                if function_to_call is None:
+                    result = (
+                        f"Unknown tool requested: "
+                        f"{tool_name}"
+                    )
+                else:
+                    try:
+                        result = function_to_call(
+                            **arguments
+                        )
+                    except TypeError as error:
+                        result = (
+                            f"Invalid arguments for "
+                            f"tool '{tool_name}': "
+                            f"{error}"
+                        )
+                    except Exception as error:
+                        result = (
+                            f"Tool execution error: "
+                            f"{error}"
+                        )
+
+            print("[Tool completed]")
+
+            # ------------------------------------------------
+            # Send result back to Qwen
+            # ------------------------------------------------
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_name": tool_name,
+                    "content": str(result),
+                }
             )
+
             # ------------------------------------------------
             # Send result back to Qwen
             # ------------------------------------------------
