@@ -1180,17 +1180,6 @@ def run_agent(messages):
                     "content": str(result),
                 }
             )
-
-            # ------------------------------------------------
-            # Send result back to Qwen
-            # ------------------------------------------------
-            messages.append(
-                {
-                    "role": "tool",
-                    "tool_name": tool_name,
-                    "content": str(result),
-                }
-            )
 # ============================================================
 # MAIN APPLICATION
 # ============================================================
