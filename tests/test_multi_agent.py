@@ -1,0 +1,358 @@
+
+from app.agents.base import AgentResult, BaseAgent
+from app.agents.code_analyst import CodeAnalystAgent
+from app.agents.debug_agent import DebugAgent
+from app.agents.research_agent import ResearchAgent
+from app.agents.review_agent import ReviewAgent
+from app.agents.orchestrator import Orchestrator
+from types import SimpleNamespace
+import app.devpilot as devpilot
+
+
+class ExampleAgent(BaseAgent):
+    name = "example"
+
+    def can_handle(self, task: str) -> bool:
+        return "example" in task.lower()
+
+    def run(self, task: str) -> AgentResult:
+        return AgentResult(
+            agent_name=self.name,
+            task=task,
+            success=True,
+            output="Example task completed.",
+        )
+
+
+def test_agent_result_stores_standard_fields():
+    result = AgentResult(
+        agent_name="example",
+        task="inspect code",
+        success=True,
+        output="No issues found.",
+    )
+
+    assert result.agent_name == "example"
+    assert result.task == "inspect code"
+    assert result.success is True
+    assert result.output == "No issues found."
+
+
+def test_base_agent_interface_can_be_implemented():
+    agent = ExampleAgent()
+
+    assert agent.can_handle("run an example task")
+    assert not agent.can_handle("debug authentication")
+
+    result = agent.run("run an example task")
+
+    assert result.success
+    assert result.agent_name == "example"
+
+def test_code_analyst_recognizes_code_questions():
+    agent = CodeAnalystAgent()
+
+    assert agent.can_handle("Explain code in app/devpilot.py")
+    assert agent.can_handle("Where is the authentication function?")
+    assert not agent.can_handle(
+        "The application crashes on startup"
+    )
+
+
+def test_code_analyst_returns_structured_result():
+    agent = CodeAnalystAgent()
+    result = agent.run("Explain code in app/devpilot.py")
+
+    assert result.agent_name == "code_analyst"
+    assert result.success is True
+    assert result.task == "Explain code in app/devpilot.py"
+    assert "project files" in result.output
+
+
+def test_code_analyst_rejects_empty_task():
+    agent = CodeAnalystAgent()
+    result = agent.run("   ")
+
+    assert result.success is False
+    assert "No code-analysis task" in result.output
+
+
+def test_debug_agent_recognizes_debugging_requests():
+    agent = DebugAgent()
+
+    assert agent.can_handle("Debug the authentication failure")
+    assert agent.can_handle("Why does the application crash?")
+    assert agent.can_handle("The test failure occurs on startup")
+    assert not agent.can_handle("Explain code structure")
+
+
+def test_debug_agent_returns_structured_result():
+    agent = DebugAgent()
+    result = agent.run("Debug the authentication failure")
+
+    assert result.agent_name == "debug_agent"
+    assert result.success is True
+    assert result.task == "Debug the authentication failure"
+    assert "source files" in result.output
+
+
+def test_debug_agent_rejects_empty_task():
+    agent = DebugAgent()
+    result = agent.run("   ")
+
+    assert result.success is False
+    assert "No debugging task" in result.output
+
+
+def test_research_agent_recognizes_research_requests():
+    agent = ResearchAgent()
+
+    assert agent.can_handle("Search the repository for authentication")
+    assert agent.can_handle("Find documentation for the project")
+    assert not agent.can_handle("Debug the application crash")
+
+
+def test_research_agent_returns_structured_result():
+    agent = ResearchAgent()
+    result = agent.run("Search the repository for authentication")
+
+    assert result.agent_name == "research_agent"
+    assert result.success is True
+    assert result.task == "Search the repository for authentication"
+    assert "local RAG" in result.output
+
+
+def test_research_agent_rejects_empty_task():
+    agent = ResearchAgent()
+    result = agent.run("   ")
+
+    assert result.success is False
+    assert "No research task" in result.output
+
+
+def test_review_agent_recognizes_review_requests():
+    agent = ReviewAgent()
+
+    assert agent.can_handle("Review this code change")
+    assert agent.can_handle("Check the proposed fix for risks")
+    assert not agent.can_handle("Debug the application crash")
+
+
+def test_review_agent_returns_structured_result():
+    agent = ReviewAgent()
+    result = agent.run("Review this code change")
+
+    assert result.agent_name == "review_agent"
+    assert result.success is True
+    assert result.task == "Review this code change"
+    assert "security risks" in result.output
+
+
+def test_review_agent_rejects_empty_task():
+    agent = ReviewAgent()
+    result = agent.run("   ")
+
+    assert result.success is False
+    assert "No review task" in result.output
+
+
+def test_orchestrator_routes_review_requests():
+    orchestrator = Orchestrator()
+
+    agent = orchestrator.select_agent("Review this code change")
+
+    assert agent is not None
+    assert agent.name == "review_agent"
+
+
+def test_orchestrator_routes_debug_requests():
+    orchestrator = Orchestrator()
+
+    agent = orchestrator.select_agent("Debug the authentication failure")
+
+    assert agent is not None
+    assert agent.name == "debug_agent"
+
+
+def test_orchestrator_handles_unknown_tasks():
+    orchestrator = Orchestrator()
+
+    result = orchestrator.run("Tell me a joke")
+
+    assert result.success is False
+    assert result.agent_name == "orchestrator"
+    assert "No specialist matched" in result.output
+
+
+def test_orchestrator_handles_specialist_errors():
+    class BrokenAgent(BaseAgent):
+        name = "broken"
+
+        def can_handle(self, task: str) -> bool:
+            return True
+
+        def run(self, task: str) -> AgentResult:
+            raise RuntimeError("Simulated failure")
+
+    orchestrator = Orchestrator(agents=[BrokenAgent()])
+    result = orchestrator.run("test task")
+
+    assert result.success is False
+    assert result.agent_name == "broken"
+    assert "Simulated failure" in result.output
+
+
+def test_run_agent_passes_specialist_guidance_to_ollama(monkeypatch):
+    captured = {}
+
+    def fake_chat(**kwargs):
+        captured["messages"] = kwargs["messages"]
+        return SimpleNamespace(
+            message=SimpleNamespace(
+                content="Code analysis completed.",
+                tool_calls=[],
+            )
+        )
+
+    monkeypatch.setattr(devpilot.ollama, "chat", fake_chat)
+    monkeypatch.setattr(
+        devpilot,
+        "discover_mcp_tools",
+        lambda: [],
+    )
+
+    messages = [
+        {
+            "role": "system",
+            "content": devpilot.SYSTEM_PROMPT,
+        },
+        {
+            "role": "user",
+            "content": "Explain code structure in app/devpilot.py",
+        },
+    ]
+
+    answer = devpilot.run_agent(messages)
+
+    assert answer == "Code analysis completed."
+
+    model_messages = captured["messages"]
+    guidance = model_messages[1]["content"]
+
+    assert "Current specialist: code_analyst" in guidance
+    assert "Specialist guidance:" in guidance
+    assert "Use existing tools" in guidance
+
+
+def test_run_agent_does_not_modify_persistent_history(monkeypatch):
+    def fake_chat(**kwargs):
+        return SimpleNamespace(
+            message=SimpleNamespace(
+                content="Done.",
+                tool_calls=[],
+            )
+        )
+
+    monkeypatch.setattr(devpilot.ollama, "chat", fake_chat)
+    monkeypatch.setattr(
+        devpilot,
+        "discover_mcp_tools",
+        lambda: [],
+    )
+
+    messages = [
+        {
+            "role": "system",
+            "content": devpilot.SYSTEM_PROMPT,
+        },
+        {
+            "role": "user",
+            "content": "Review this code change",
+        },
+    ]
+
+    original_messages = [message.copy() for message in messages]
+
+    answer = devpilot.run_agent(messages)
+
+    assert answer == "Done."
+    assert messages == original_messages
+    assert len(messages) == 2
+    assert not any(
+        "Current specialist:" in message.get("content", "")
+        for message in messages
+    )
+
+
+def test_run_agent_handles_multiple_tool_rounds(monkeypatch):
+    captured_requests = []
+    tool_executions = []
+
+    def fake_search_code(query):
+        tool_executions.append(query)
+        return "Found function authenticate_user in app/auth.py"
+
+    def fake_chat(**kwargs):
+        captured_requests.append(
+            [message.copy() if isinstance(message, dict) else message
+             for message in kwargs["messages"]]
+        )
+
+        if len(captured_requests) == 1:
+            return SimpleNamespace(
+                message=SimpleNamespace(
+                    content="",
+                    tool_calls=[
+                        SimpleNamespace(
+                            function=SimpleNamespace(
+                                name="search_code",
+                                arguments={"query": "authenticate_user"},
+                            )
+                        )
+                    ],
+                )
+            )
+
+        return SimpleNamespace(
+            message=SimpleNamespace(
+                content="The function is in app/auth.py.",
+                tool_calls=[],
+            )
+        )
+
+    monkeypatch.setattr(devpilot.ollama, "chat", fake_chat)
+    monkeypatch.setattr(devpilot, "discover_mcp_tools", lambda: [])
+    monkeypatch.setitem(
+        devpilot.AVAILABLE_TOOLS,
+        "search_code",
+        fake_search_code,
+    )
+
+    messages = [
+        {"role": "system", "content": devpilot.SYSTEM_PROMPT},
+        {"role": "user", "content": "Find authenticate_user in the codebase"},
+    ]
+    original_messages = [message.copy() for message in messages]
+
+    answer = devpilot.run_agent(messages)
+
+    assert answer == "The function is in app/auth.py."
+    assert tool_executions == ["authenticate_user"]
+    assert len(captured_requests) == 2
+
+    second_request = captured_requests[1]
+    assert any(
+        message.get("role") == "tool"
+        and "Found function authenticate_user" in message.get("content", "")
+        for message in second_request
+        if isinstance(message, dict)
+    )
+
+    assert messages == original_messages
+
+def test_research_agent_recognizes_codebase_search():
+    agent = ResearchAgent()
+
+    assert agent.can_handle(
+        "Find authenticate_user in the codebase"
+    )

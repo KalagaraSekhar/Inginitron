@@ -11,6 +11,11 @@ try:
 except ImportError:
     from rag import ask_project
 
+try:
+    from .agents import Orchestrator
+except ImportError:
+    from agents import Orchestrator
+
 import re
 import subprocess
 import sys
@@ -1021,20 +1026,85 @@ def normalize_arguments(arguments):
         except json.JSONDecodeError:
             return {}
     return {}
+
 # ============================================================
 # AGENT LOOP
 # ============================================================
+
 def run_agent(messages):
     """
     Run DevPilot until a final answer is produced.
     """
     MAX_TOOL_ROUNDS = 10
     tool_round = 0
+
+    # Identify the latest user request.
+    latest_user_message = next(
+        (
+            message.get("content", "")
+            for message in reversed(messages)
+            if isinstance(message, dict)
+            and message.get("role") == "user"
+        ),
+        "",
+    )
+
+    # Route the request to a specialist.
+    orchestration = Orchestrator()
+    specialist = orchestration.get_guidance(
+        latest_user_message
+    )
+
+    print(
+        f"[DevPilot specialist: {specialist.agent_name}]"
+    )
+
+    # Build request-specific messages without modifying the
+    # persistent conversation history.
+    request_messages = list(messages)
+
+    # Add specialist guidance immediately after the original
+    # system prompt, without saving it to persistent history.
+    if (
+        request_messages
+        and isinstance(request_messages[0], dict)
+        and request_messages[0].get("role") == "system"
+    ):
+        request_messages.insert(
+            1,
+            {
+                "role": "system",
+                "content": (
+                    f"Current specialist: {specialist.agent_name}\n"
+                    f"Specialist guidance: {specialist.output}\n"
+                    "Use existing tools to investigate the request. "
+                    "Base conclusions on evidence and preserve all "
+                    "existing safety requirements."
+                ),
+            },
+        )
+    else:
+        request_messages.insert(
+            0,
+            {
+                "role": "system",
+                "content": (
+                    f"Current specialist: {specialist.agent_name}\n"
+                    f"Specialist guidance: {specialist.output}\n"
+                    "Use existing tools to investigate the request. "
+                    "Base conclusions on evidence and preserve all "
+                    "existing safety requirements."
+                ),
+            },
+        )
+
+    # Preserve existing MCP integration.
     mcp_tools = discover_mcp_tools()
     mcp_tool_names = {
         tool["function"]["name"]
         for tool in mcp_tools
     }
+
     while True:
         tool_round += 1
         if tool_round > MAX_TOOL_ROUNDS:
@@ -1042,12 +1112,13 @@ def run_agent(messages):
                 "DevPilot stopped the investigation because "
                 "the maximum number of tool rounds was reached."
             )
+
         # ----------------------------------------------------
         # Ask Qwen through Ollama
         # ----------------------------------------------------
         response = ollama.chat(
             model=MODEL,
-            messages=messages,
+            messages=request_messages,
             tools=[
                 list_project_files,
                 read_file,
@@ -1059,12 +1130,13 @@ def run_agent(messages):
                 ask_project,
             ] + mcp_tools,
         )
+
         assistant_message = response.message
         # ----------------------------------------------------
         # Save assistant message
         # ----------------------------------------------------
-        messages.append(
-            assistant_message
+        request_messages.append(
+        assistant_message
         )
         # ----------------------------------------------------
         # Native Ollama tool calls
@@ -1173,7 +1245,7 @@ def run_agent(messages):
             # ------------------------------------------------
             # Send result back to Qwen
             # ------------------------------------------------
-            messages.append(
+            request_messages.append(
                 {
                     "role": "tool",
                     "tool_name": tool_name,
@@ -1184,6 +1256,7 @@ def run_agent(messages):
 # MAIN APPLICATION
 # ============================================================
 def main():
+    orchestrator = Orchestrator()
     messages = [
         {
             "role": "system",
@@ -1201,6 +1274,8 @@ def main():
     print(
         f"Model: {MODEL}"
     )
+    print("Multi-agent architecture: enabled")
+    print("Specialists: Code Analyst, Debug, Research, Review")
     print(
         f"Project: {PROJECT_ROOT}"
     )
