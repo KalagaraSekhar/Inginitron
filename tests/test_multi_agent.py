@@ -396,3 +396,150 @@ def test_orchestrator_routes_repository_crash_to_debugger():
 
     assert agent is not None
     assert agent.name == "debug_agent"
+
+
+def test_run_agent_stops_at_maximum_tool_rounds(monkeypatch):
+    from types import SimpleNamespace
+
+    calls = []
+
+    def fake_chat(**kwargs):
+        calls.append(kwargs)
+        return SimpleNamespace(
+            message=SimpleNamespace(
+                content="",
+                tool_calls=[
+                    SimpleNamespace(
+                        function=SimpleNamespace(
+                            name="unknown_test_tool",
+                            arguments={},
+                        )
+                    )
+                ],
+            )
+        )
+
+    monkeypatch.setattr(devpilot.ollama, "chat", fake_chat)
+    monkeypatch.setattr(devpilot, "discover_mcp_tools", lambda: [])
+
+    answer = devpilot.run_agent([
+        {"role": "system", "content": devpilot.SYSTEM_PROMPT},
+        {"role": "user", "content": "Investigate a test issue"},
+    ])
+
+    assert "maximum number of tool rounds" in answer
+    assert len(calls) == 10
+
+
+def test_run_agent_returns_unknown_tool_error_to_model(monkeypatch):
+    from types import SimpleNamespace
+
+    captured_requests = []
+
+    def fake_chat(**kwargs):
+        captured_requests.append(list(kwargs["messages"]))
+
+        if len(captured_requests) == 1:
+            return SimpleNamespace(
+                message=SimpleNamespace(
+                    content="",
+                    tool_calls=[
+                        SimpleNamespace(
+                            function=SimpleNamespace(
+                                name="unknown_test_tool",
+                                arguments={},
+                            )
+                        )
+                    ],
+                )
+            )
+
+        return SimpleNamespace(
+            message=SimpleNamespace(
+                content="The tool error was handled.",
+                tool_calls=[],
+            )
+        )
+
+    monkeypatch.setattr(devpilot.ollama, "chat", fake_chat)
+    monkeypatch.setattr(devpilot, "discover_mcp_tools", lambda: [])
+
+    answer = devpilot.run_agent([
+        {"role": "system", "content": devpilot.SYSTEM_PROMPT},
+        {"role": "user", "content": "Investigate a test issue"},
+    ])
+
+    assert answer == "The tool error was handled."
+    assert any(
+        message.get("role") == "tool"
+        and "Unknown tool requested" in message.get("content", "")
+        for message in captured_requests[1]
+        if isinstance(message, dict)
+    )
+
+
+def test_run_agent_returns_mcp_failure_to_model(monkeypatch):
+    from types import SimpleNamespace
+
+    captured_requests = []
+
+    mcp_tools = [{
+        "type": "function",
+        "function": {
+            "name": "test_mcp_tool",
+            "description": "A test MCP tool",
+            "parameters": {
+                "type": "object",
+                "properties": {},
+            },
+        },
+    }]
+
+    def fake_chat(**kwargs):
+        captured_requests.append(list(kwargs["messages"]))
+
+        if len(captured_requests) == 1:
+            return SimpleNamespace(
+                message=SimpleNamespace(
+                    content="",
+                    tool_calls=[
+                        SimpleNamespace(
+                            function=SimpleNamespace(
+                                name="test_mcp_tool",
+                                arguments={},
+                            )
+                        )
+                    ],
+                )
+            )
+
+        return SimpleNamespace(
+            message=SimpleNamespace(
+                content="The MCP failure was handled.",
+                tool_calls=[],
+            )
+        )
+
+    def fail_mcp_tool(tool_name, arguments):
+        raise RuntimeError("Simulated MCP failure")
+
+    monkeypatch.setattr(devpilot.ollama, "chat", fake_chat)
+    monkeypatch.setattr(
+        devpilot, "discover_mcp_tools", lambda: mcp_tools
+    )
+    monkeypatch.setattr(
+        devpilot, "execute_mcp_tool", fail_mcp_tool
+    )
+
+    answer = devpilot.run_agent([
+        {"role": "system", "content": devpilot.SYSTEM_PROMPT},
+        {"role": "user", "content": "Research a repository issue"},
+    ])
+
+    assert answer == "The MCP failure was handled."
+    assert any(
+        message.get("role") == "tool"
+        and "Simulated MCP failure" in message.get("content", "")
+        for message in captured_requests[1]
+        if isinstance(message, dict)
+    )
