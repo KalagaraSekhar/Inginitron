@@ -12,11 +12,11 @@ class Orchestrator:
     """Route tasks to a suitable specialist agent."""
 
     def __init__(self, agents: list[BaseAgent] | None = None):
-        self.agents = agents or [
-            ReviewAgent(),
-            DebugAgent(),
-            ResearchAgent(),
-            CodeAnalystAgent(),
+        self.agents = agents if agents is not None else [
+        DebugAgent(),
+        ReviewAgent(),
+        ResearchAgent(),
+        CodeAnalystAgent(),
         ]
 
     def select_agent(self, task: str) -> BaseAgent | None:
@@ -58,8 +58,9 @@ class Orchestrator:
 
         return result
 
+
     def get_guidance(self, task: str) -> AgentResult:
-        """Return specialist guidance or a safe general fallback."""
+        """Return specialist guidance or a transparent safe fallback."""
         result = self.run(task)
 
         if result.success:
@@ -70,7 +71,9 @@ class Orchestrator:
             task=task,
             success=True,
             output=(
-                "Handle this request using the existing DevPilot tools. "
+                "A specialist could not handle this request. "
+                f"Reason: {result.output}\n"
+                "Continue using the existing DevPilot tools. "
                 "Gather evidence before making claims, distinguish "
                 "verified facts from assumptions, and preserve all "
                 "existing safety requirements."

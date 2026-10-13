@@ -356,3 +356,43 @@ def test_research_agent_recognizes_codebase_search():
     assert agent.can_handle(
         "Find authenticate_user in the codebase"
     )
+
+
+def test_orchestrator_preserves_failure_reason_in_fallback():
+    class BrokenAgent(BaseAgent):
+        name = "broken"
+
+        def can_handle(self, task: str) -> bool:
+            return True
+
+        def run(self, task: str) -> AgentResult:
+            raise RuntimeError("Simulated specialist failure")
+
+    orchestrator = Orchestrator(agents=[BrokenAgent()])
+
+    result = orchestrator.get_guidance("Investigate this request")
+
+    assert result.success is True
+    assert result.agent_name == "general"
+    assert "Simulated specialist failure" in result.output
+    assert "existing DevPilot tools" in result.output
+
+def test_orchestrator_prioritizes_debugging_over_general_review():
+    orchestrator = Orchestrator()
+
+    agent = orchestrator.select_agent(
+        "Review why the authentication code crashes"
+    )
+
+    assert agent is not None
+    assert agent.name == "debug_agent"
+
+def test_orchestrator_routes_repository_crash_to_debugger():
+    orchestrator = Orchestrator()
+
+    agent = orchestrator.select_agent(
+        "Find in the codebase why authentication crashes"
+    )
+
+    assert agent is not None
+    assert agent.name == "debug_agent"
