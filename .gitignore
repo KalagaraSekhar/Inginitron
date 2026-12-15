@@ -1,4 +1,3 @@
-*.devpilot.bak
 # Python virtual environments
 .venv/
 venv/
@@ -11,16 +10,70 @@ __pycache__/
 .coverage
 htmlcov/
 
-# Local DevPilot index and generated state
+# Local application state
 .devpilot/
+*.db
+*.sqlite
+*.sqlite3
 
 # Environment variables and secrets
 .env
 .env.*
 !.env.example
 
+# Node.js
+node_modules/
+**/node_modules/
+dist/
+build/
+.next/
+coverage/
+
 # IDE and operating-system files
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Backups and temporary files
+*.bak
+*.backup
+*.backup_*
+*.phase2-backup
+*.day2-backup
+*.openai-backup
+backup_before*/
+backups/
+*.zip
+
+# Logs and generated results
+*.log
+benchmark_results.json
+
+# Temporary diagnostic files
+diagnose_git.py
+diagnose_nonrepo.py
+
+# Additional backup exclusions
+*.backup.*
+*day2-backup*
+*phase2-backup*
+*openai-backup*
+app/desktop_api.backup.py
+
+# Development backup files
+*.backup
+*.backup.*
+*.bak
+*day2-loop-backup*
+*phase2-backup*
+*openai-backup*
+
+# Legacy duplicate Alembic directory
+/alembic/
+
+# Duplicate Phase 1 identity implementation
+/devpilot_phase1_identity/
+
+# Historical migration review SQL
+/engineering_memories_migration_review.sql

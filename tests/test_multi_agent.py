@@ -7,8 +7,11 @@ from app.agents.review_agent import ReviewAgent
 from app.agents.orchestrator import Orchestrator
 from types import SimpleNamespace
 import app.devpilot as devpilot
+import pytest
 
-
+@pytest.fixture(autouse=True)
+def use_ollama_provider_for_tests(monkeypatch):
+    monkeypatch.setenv("DEV_PILOT_PROVIDER", "ollama")
 class ExampleAgent(BaseAgent):
     name = "example"
 
@@ -350,6 +353,90 @@ def test_run_agent_handles_multiple_tool_rounds(monkeypatch):
 
     assert messages == original_messages
 
+
+
+
+def test_run_agent_stops_repeated_known_tool_call(monkeypatch):
+    from types import SimpleNamespace
+
+    calls = []
+    tool_executions = []
+
+    def make_tool_call():
+        return SimpleNamespace(
+            function=SimpleNamespace(
+                name="list_project_files",
+                arguments={},
+            )
+        )
+
+    def fake_list_project_files():
+        tool_executions.append("list_project_files")
+        return ".gitignore\napp/devpilot.py"
+
+    def fake_chat(**kwargs):
+        calls.append(kwargs)
+
+        # First two calls: the model requests the same tool.
+        if len(calls) <= 2:
+            return SimpleNamespace(
+                message=SimpleNamespace(
+                    content="",
+                    tool_calls=[make_tool_call()],
+                )
+            )
+
+        # Third call: generate_final_answer() returns a final answer.
+        return SimpleNamespace(
+            message=SimpleNamespace(
+                content=(
+                    "The project files are .gitignore "
+                    "and app/devpilot.py."
+                ),
+                tool_calls=[],
+            )
+        )
+
+    monkeypatch.setattr(
+        devpilot.ollama,
+        "chat",
+        fake_chat,
+    )
+    monkeypatch.setattr(
+        devpilot,
+        "discover_mcp_tools",
+        lambda: [],
+    )
+    monkeypatch.setitem(
+        devpilot.AVAILABLE_TOOLS,
+        "list_project_files",
+        fake_list_project_files,
+    )
+
+    answer = devpilot.run_agent([
+        {
+            "role": "system",
+            "content": devpilot.SYSTEM_PROMPT,
+        },
+        {
+            "role": "user",
+            "content": "List the project files",
+        },
+    ])
+
+    assert isinstance(answer, str)
+    assert ".gitignore" in answer
+    assert "app/devpilot.py" in answer
+
+    # The repeated tool must not execute twice.
+    assert len(tool_executions) == 1
+
+    # Two tool-call responses and one final-answer inference.
+    assert len(calls) == 3
+
+
+
+
 def test_research_agent_recognizes_codebase_search():
     agent = ResearchAgent()
 
@@ -428,7 +515,7 @@ def test_run_agent_stops_at_maximum_tool_rounds(monkeypatch):
     ])
 
     assert "maximum number of tool rounds" in answer
-    assert len(calls) == 10
+    assert len(calls) == 2
 
 
 def test_run_agent_returns_unknown_tool_error_to_model(monkeypatch):
@@ -543,3 +630,160 @@ def test_run_agent_returns_mcp_failure_to_model(monkeypatch):
         for message in captured_requests[1]
         if isinstance(message, dict)
     )
+
+def test_run_agent_stops_at_maximum_tool_rounds_with_unique_calls(monkeypatch):
+    from types import SimpleNamespace
+
+    calls = []
+
+    def fake_chat(**kwargs):
+        calls.append(kwargs)
+
+        # The final-answer request should not produce another tool call.
+        if len(calls) == 10:
+            return SimpleNamespace(
+                message=SimpleNamespace(
+                    content="",
+                    tool_calls=[],
+                )
+            )
+
+        # Give every tool call different arguments so duplicate-call
+        # detection does not stop the agent early.
+        return SimpleNamespace(
+            message=SimpleNamespace(
+                content="",
+                tool_calls=[
+                    SimpleNamespace(
+                        function=SimpleNamespace(
+                            name="unknown_test_tool",
+                            arguments={"round": len(calls)},
+                        )
+                    )
+                ],
+            )
+        )
+
+    monkeypatch.setattr(devpilot.ollama, "chat", fake_chat)
+    monkeypatch.setattr(devpilot, "discover_mcp_tools", lambda: [])
+
+    answer = devpilot.run_agent([
+        {"role": "system", "content": devpilot.SYSTEM_PROMPT},
+        {"role": "user", "content": "Investigate a test issue"},
+    ])
+
+    assert "maximum number of tool rounds" in answer.lower()
+    assert len(calls) == 10
+
+
+def test_run_agent_handles_greeting_without_tools(monkeypatch):
+    def unexpected_chat(**kwargs):
+        raise AssertionError(
+            "A simple greeting should not invoke the model."
+        )
+
+    monkeypatch.setattr(
+        devpilot.ollama,
+        "chat",
+        unexpected_chat,
+    )
+    monkeypatch.setattr(
+        devpilot,
+        "discover_mcp_tools",
+        lambda: [],
+    )
+
+    answer = devpilot.run_agent([
+        {
+            "role": "system",
+            "content": devpilot.SYSTEM_PROMPT,
+        },
+        {
+            "role": "user",
+            "content": "Hi DevPilot! What can you help me with?",
+        },
+    ])
+
+    assert "local AI coding assistant" in answer
+    assert "search and explain code" in answer
+
+
+def test_run_agent_handles_empty_model_response(monkeypatch):
+    from app import devpilot
+
+    class FakeMessage:
+        content = None
+        tool_calls = []
+
+    class FakeResponse:
+        message = FakeMessage()
+
+    def fake_chat(**kwargs):
+        return FakeResponse()
+
+    monkeypatch.setattr(devpilot.ollama, "chat", fake_chat)
+
+    answer = devpilot.run_agent([
+        {
+            "role": "user",
+            "content": "What does run_tests() do?",
+        }
+    ])
+
+    assert isinstance(answer, str)
+    assert answer == "I couldn't generate a response."
+
+
+def test_run_agent_falls_back_to_ollama_when_gemini_fails_before_tools(
+    monkeypatch,
+):
+    monkeypatch.setenv("DEV_PILOT_PROVIDER", "gemini")
+
+    import app.gemini_provider as gemini_provider
+
+    gemini_calls = []
+    ollama_calls = []
+
+    def failing_gemini(**kwargs):
+        gemini_calls.append(kwargs)
+        raise RuntimeError("Simulated Gemini outage")
+
+    def successful_ollama(**kwargs):
+        ollama_calls.append(kwargs)
+        return SimpleNamespace(
+            message=SimpleNamespace(
+                content="Ollama fallback successful.",
+                tool_calls=[],
+            )
+        )
+
+    monkeypatch.setattr(
+        gemini_provider,
+        "run_gemini_agent",
+        failing_gemini,
+    )
+    monkeypatch.setattr(
+        devpilot.ollama,
+        "chat",
+        successful_ollama,
+    )
+    monkeypatch.setattr(
+        devpilot,
+        "discover_mcp_tools",
+        lambda: [],
+    )
+
+    answer = devpilot.run_agent([
+        {
+            "role": "system",
+            "content": devpilot.SYSTEM_PROMPT,
+        },
+        {
+            "role": "user",
+            "content": "Explain the authentication architecture.",
+        },
+    ])
+
+    assert len(gemini_calls) == 1
+    assert len(ollama_calls) >= 1
+    assert answer == "Ollama fallback successful."

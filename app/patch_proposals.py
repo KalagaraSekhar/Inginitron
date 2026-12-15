@@ -6,17 +6,29 @@ import os
 import subprocess
 import sys
 import tempfile
+import hashlib
+import secrets
+import time
+from datetime import datetime
+from threading import Lock
 from pathlib import Path
 
 import ollama
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+def _project_root() -> Path:
+    try:
+        from app.projects.execution_context import get_execution_root
+    except ImportError:
+        from projects.execution_context import get_execution_root
+    return get_execution_root(PROJECT_ROOT)
 MODEL_NAME = "qwen2.5-coder:7b"
 TEST_TIMEOUT_SECONDS = 120
 MAX_SOURCE_BYTES = 500_000
 
 
-def get_safe_target(file_path: str) -> Path:
+def get_safe_target(file_path: str, project_root: Path | None = None) -> Path:
     """Resolve a project-relative file and reject unsafe targets."""
     if not isinstance(file_path, str) or not file_path.strip():
         raise ValueError("A non-empty project-relative file path is required.")
@@ -24,7 +36,7 @@ def get_safe_target(file_path: str) -> Path:
     if requested.is_absolute():
         raise ValueError("Absolute paths are not allowed.")
 
-    root = PROJECT_ROOT.resolve()
+    root = Path(project_root or _project_root()).resolve()
     unresolved = root / requested
     if unresolved.is_symlink():
         raise ValueError("Symbolic links are not allowed.")
@@ -156,45 +168,211 @@ def _build_diff(original: str, proposed: str, file_path: str) -> str:
     )
 
 
+
 def generate_proposed_content(original: str, issue: str) -> str:
-    """Ask Ollama for a complete replacement without writing it."""
-    response = ollama.chat(
-        model=MODEL_NAME,
-        messages=[
-            {
-                "role": "system",
-                "content": (
-                    "You are a careful software engineer. Fix only the reported "
-                    "issue in the supplied source file. Return the COMPLETE "
-                    "corrected source file, not a diff. Do not use Markdown "
-                    "fences or explanations. Preserve unrelated behavior. Do "
-                    "not invent files, dependencies, or APIs. Reason from the "
-                    "actual source and issue. If the source already appears "
-                    "correct for the reported issue, return it unchanged."
-                ),
-            },
-            {
-                "role": "user",
-                "content": (
-                    f"Reported issue:\n{issue}\n\n"
-                    f"Original source file:\n{original}\n\n"
-                    "Return the complete proposed source file only."
-                ),
-            },
-        ],
-        options={"temperature": 0},
-    )
-    try:
-        content = response["message"]["content"]
-    except (KeyError, TypeError) as exc:
-        raise ValueError("Ollama returned an unexpected response.") from exc
+    """Generate a complete replacement using the configured LLM provider."""
+    from dotenv import load_dotenv
+
+    load_dotenv()
+
+    provider = os.getenv("DEV_PILOT_PROVIDER", "ollama").strip().lower()
+
+    if provider == "gemini":
+        from app.gemini_provider import generate_gemini_patch
+
+        content = generate_gemini_patch(original, issue)
+
+    elif provider == "ollama":
+        response = ollama.chat(
+            model=MODEL_NAME,
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "You are a careful software engineer. Fix only the "
+                        "reported issue in the supplied source file. Return "
+                        "the COMPLETE corrected source file, not a diff. "
+                        "Do not use Markdown fences or explanations. Preserve "
+                        "unrelated behavior. Do not invent files, dependencies, "
+                        "or APIs. If the source already appears correct, "
+                        "return it unchanged."
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": (
+                        f"Reported issue:\n{issue}\n\n"
+                        f"Original source file:\n{original}\n\n"
+                        "Return the complete proposed source file only."
+                    ),
+                },
+            ],
+            options={"temperature": 0},
+        )
+
+        try:
+            content = response["message"]["content"]
+        except (KeyError, TypeError) as exc:
+            raise ValueError(
+                "Ollama returned an unexpected response."
+            ) from exc
+
+    else:
+        raise ValueError(
+            f"Unsupported patch-generation provider: {provider!r}. "
+            "Choose 'gemini' or 'ollama'."
+        )
+
     return clean_model_output(content)
+
+
+# Pending proposals are held in memory, never in the source file.
+_PENDING_PATCHES: dict[str, dict] = {}
+_PENDING_PATCHES_LOCK = Lock()
+PATCH_APPROVAL_TTL_SECONDS = 300
+
+
+def prepare_patch_data(
+    file_path: str,
+    issue: str,
+    session_id: str,
+    *,
+    user_id: str | None = None,
+    execution_context=None,
+) -> dict:
+    """Prepare a validated proposal without modifying the target file.
+
+    ``user_id`` is supplied by authenticated API routes. It remains optional
+    so existing local-only callers and CLI workflows keep working.
+    """
+    if execution_context is not None and (execution_context.user_id != user_id):
+        raise ValueError("Execution context does not match the authenticated user.")
+    root = execution_context.workspace_root if execution_context is not None else _project_root()
+    target = get_safe_target(file_path, root)
+    original = _read_utf8(target)
+    proposed = generate_proposed_content(original, issue)
+
+    rejection = validate_proposed_content(
+        original, proposed, file_path, issue
+    )
+    if rejection:
+        raise ValueError(rejection)
+
+    diff = _build_diff(original, proposed, file_path)
+    if not diff.strip():
+        raise ValueError("Rejected: no meaningful diff was generated.")
+
+    token = secrets.token_urlsafe(32)
+    proposal = {
+        "file_path": file_path,
+        "original": original,
+        "proposed": proposed,
+        "diff": diff,
+        "session_id": session_id,
+        "user_id": user_id,
+        "project_id": getattr(execution_context, "project_id", None),
+        "workspace_root": str(root),
+        "workspace_key": getattr(execution_context, "workspace_key", None),
+        "issue": issue,
+        "target_hash": hashlib.sha256(
+            original.encode("utf-8")
+        ).hexdigest(),
+        "expires_at": time.time() + PATCH_APPROVAL_TTL_SECONDS,
+    }
+
+    with _PENDING_PATCHES_LOCK:
+        _PENDING_PATCHES[token] = proposal
+
+    return {
+        "proposal_id": token,
+        "file_path": file_path,
+        "diff": diff,
+        "expires_in_seconds": PATCH_APPROVAL_TTL_SECONDS,
+    }
+
+
+def cancel_patch_data(
+    proposal_id: str,
+    session_id: str,
+    *,
+    user_id: str | None = None,
+    execution_context=None,
+) -> bool:
+    """Cancel a pending proposal only for its owning user and session."""
+    with _PENDING_PATCHES_LOCK:
+        proposal = _PENDING_PATCHES.get(proposal_id)
+
+        if (
+            proposal is None
+            or proposal["session_id"] != session_id
+            or proposal.get("user_id") != user_id
+            or (execution_context is not None and (proposal.get("project_id") != execution_context.project_id or proposal.get("workspace_key") != execution_context.workspace_key))
+        ):
+            return False
+
+        del _PENDING_PATCHES[proposal_id]
+        return True
+
+
+def apply_approved_patch_data(
+    proposal_id: str,
+    session_id: str,
+    *,
+    user_id: str | None = None,
+    execution_context=None,
+) -> str:
+    """Apply the exact pending proposal after owner-verified approval."""
+    # Check and consume the proposal atomically. A different user or session
+    # cannot consume it, and concurrent approvals cannot both apply it.
+    with _PENDING_PATCHES_LOCK:
+        proposal = _PENDING_PATCHES.get(proposal_id)
+
+        if (
+            proposal is None
+            or proposal["session_id"] != session_id
+            or proposal.get("user_id") != user_id
+            or (execution_context is not None and (proposal.get("project_id") != execution_context.project_id or proposal.get("workspace_key") != execution_context.workspace_key))
+        ):
+            raise ValueError("Proposal not found or not authorized.")
+
+        del _PENDING_PATCHES[proposal_id]
+
+    if time.time() > proposal["expires_at"]:
+        raise ValueError("Proposal expired. Generate a new proposal.")
+
+    file_path = proposal["file_path"]
+    root = Path(proposal.get("workspace_root") or (execution_context.workspace_root if execution_context else _project_root())).resolve()
+    if execution_context is not None and root != execution_context.workspace_root:
+        raise ValueError("Proposal workspace no longer matches the selected project.")
+    target = get_safe_target(file_path, root)
+    original = proposal["original"]
+    proposed = proposal["proposed"]
+
+    current = _read_utf8(target)
+    current_hash = hashlib.sha256(
+        current.encode("utf-8")
+    ).hexdigest()
+
+    if current_hash != proposal["target_hash"]:
+        raise ValueError(
+            "The original file changed after the proposal. "
+            "Generate a new proposal."
+        )
+
+    rejection = validate_proposed_content(
+        original, proposed, file_path, proposal["issue"]
+    )
+    if rejection:
+        raise ValueError(rejection)
+
+    # Reuse the existing backup/apply/test/rollback safeguards.
+    return _apply_validated_patch(target, original, proposed, project_root=root)
 
 
 def create_patch_proposal(file_path: str, issue: str) -> str:
     """Generate and display a diff without modifying the original file."""
     try:
-        target = get_safe_target(file_path)
+        target = get_safe_target(file_path, _project_root())
         original = _read_utf8(target)
         proposed = generate_proposed_content(original, issue)
         rejection = validate_proposed_content(original, proposed, file_path, issue)
@@ -211,67 +389,36 @@ def create_patch_proposal(file_path: str, issue: str) -> str:
         return f"Could not create proposal: {exc}"
 
 
-def propose_and_apply(file_path: str, issue: str) -> str:
-    """
-    Generate and validate a proposal, request explicit approval, back up the
-    original, apply the replacement, run tests, and restore on test failure.
-    """
-    try:
-        target = get_safe_target(file_path)
-        original = _read_utf8(target)
-    except Exception as exc:
-        return f"Rejected: {exc}"
 
-    try:
-        proposed = generate_proposed_content(original, issue)
-    except Exception as exc:
-        return f"Patch generation failed: {exc}"
-
-    rejection = validate_proposed_content(original, proposed, file_path, issue)
-    if rejection:
-        return rejection
-
-    diff = _build_diff(original, proposed, file_path)
-    if not diff.strip():
-        return "Rejected: no meaningful diff was generated."
-
-    print("\nPROPOSED PATCH — NOT APPLIED\n")
-    print(diff)
-    try:
-        approval = input(
-            "\nType YES to apply this patch and run tests. "
-            "Anything else cancels: "
-        ).strip()
-    except (EOFError, KeyboardInterrupt):
-        return "Cancelled. No files were changed."
-    if approval != "YES":
-        return "Cancelled. No files were changed."
-
-    # Re-check the path and contents after human review.
-    try:
-        current_target = get_safe_target(file_path)
-        if current_target != target:
-            return "Rejected: the target path changed during review."
-        if _read_utf8(target) != original:
-            return "Rejected: the file changed during review. Generate a new proposal."
-    except Exception as exc:
-        return f"Rejected: could not recheck the file: {exc}"
-
+def _apply_validated_patch(
+    target: Path,
+    original: str,
+    proposed: str,
+    *,
+    project_root: Path | None = None,
+) -> str:
+    """Back up, atomically apply, test, and roll back a validated patch."""
     backup = target.with_name(target.name + ".devpilot.bak")
+
     if backup.exists() or backup.is_symlink():
-        return (
-            f"Rejected: backup already exists at {backup.name}. "
+        raise ValueError(
+            f"backup already exists at {backup.name}. "
             "Preserve it and resolve the backup before retrying."
         )
+
+    # Create an exclusive backup before modifying the original file.
     try:
         with backup.open("x", encoding="utf-8", newline="") as backup_file:
             backup_file.write(original)
     except OSError as exc:
-        return f"Could not create backup; no changes applied: {exc}"
+        raise RuntimeError(
+            f"Could not create backup; no changes applied: {exc}"
+        ) from exc
 
     temporary_path = None
+
+    # Atomically write the proposed patch.
     try:
-        # Atomic replacement prevents a partially written source file.
         with tempfile.NamedTemporaryFile(
             mode="w",
             encoding="utf-8",
@@ -285,63 +432,144 @@ def propose_and_apply(file_path: str, issue: str) -> str:
             temp_file.write(proposed)
             temp_file.flush()
             os.fsync(temp_file.fileno())
+
         os.replace(temporary_path, target)
+
     except OSError as exc:
         try:
             if temporary_path is not None and temporary_path.exists():
                 temporary_path.unlink()
-            target.write_text(original, encoding="utf-8")
-            return (
-                f"Could not apply patch: {exc}. Original restored; "
-                f"backup retained at {backup.name}."
-            )
-        except OSError:
-            return (
-                f"CRITICAL: writing failed ({exc}) and automatic restoration "
-                f"failed. Restore the original manually from {backup.name}."
-            )
 
-    print(f"\nPatch applied. Backup created: {backup.name}")
-    print("Running tests...")
+            target.write_text(original, encoding="utf-8")
+
+        except OSError as restore_exc:
+            raise RuntimeError(
+                f"CRITICAL: writing failed ({exc}) and restoration failed "
+                f"({restore_exc}). Restore the original from {backup.name}."
+            ) from restore_exc
+
+        raise RuntimeError(
+            f"Could not apply patch: {exc}. Original restored; "
+            f"backup retained at {backup.name}."
+        ) from exc
+
+    # Run tests in the sandbox.
     try:
-        result = subprocess.run(
-            [sys.executable, "-m", "pytest", "-q"],
-            cwd=PROJECT_ROOT,
-            capture_output=True,
-            text=True,
-            timeout=TEST_TIMEOUT_SECONDS,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
         try:
-            target.write_text(original, encoding="utf-8")
-            return (
-                f"Test execution failed: {exc}\nOriginal file restored. "
-                f"Backup retained at {backup.name}."
-            )
-        except OSError:
-            return (
-                f"CRITICAL: test execution failed ({exc}) and automatic "
-                f"restoration failed. Restore {backup.name} manually."
+            from app.sandbox import run_pytest_sandbox
+        except ImportError:
+            from sandbox import run_pytest_sandbox
+
+        sandbox_result = run_pytest_sandbox(
+            project_root or _project_root()
+        )
+
+        if sandbox_result.status != "passed":
+            raise RuntimeError(
+                f"Tests failed: Sandbox tests did not pass: "
+                f"{sandbox_result.status}; {sandbox_result.message}\n"
+                f"{sandbox_result.stdout}\n"
+                f"{sandbox_result.stderr}"
             )
 
-    print(result.stdout)
-    if result.stderr:
-        print(result.stderr)
-    if result.returncode != 0:
+    except Exception as exc:
+        # Restore the original file whenever sandbox execution fails.
         try:
             target.write_text(original, encoding="utf-8")
-            return (
-                "Tests failed. The original file has been restored. "
-                f"Backup retained at {backup.name}."
-            )
-        except OSError:
-            return (
-                "CRITICAL: tests failed and automatic restoration failed. "
-                f"Restore the original from {backup.name} immediately."
-            )
+        except OSError as restore_exc:
+            raise RuntimeError(
+                f"CRITICAL: sandbox tests failed ({exc}) and rollback "
+                f"failed ({restore_exc}). Restore {backup.name} manually."
+            ) from restore_exc
+
+        raise RuntimeError(
+            f"{exc}. Original restored; "
+            f"backup retained at {backup.name}."
+        ) from exc
 
     return (
         "SUCCESS: patch applied and all tests passed. "
         f"Original backup retained at {backup.name}."
     )
+
+
+
+def propose_and_apply(file_path: str, issue: str) -> str:
+    """
+    Generate and validate a proposal, request explicit approval, and apply it
+    through the shared backup/apply/sandbox-test/rollback implementation.
+    """
+    try:
+        root = _project_root()
+        target = get_safe_target(file_path, root)
+        original = _read_utf8(target)
+    except Exception as exc:
+        return f"Rejected: {exc}"
+
+    try:
+        proposed = generate_proposed_content(original, issue)
+    except Exception as exc:
+        return f"Patch generation failed: {exc}"
+
+    rejection = validate_proposed_content(
+        original, proposed, file_path, issue
+    )
+    if rejection:
+        return rejection
+
+    diff = _build_diff(original, proposed, file_path)
+    if not diff.strip():
+        return "Rejected: no meaningful diff was generated."
+
+    print("\nPROPOSED PATCH — NOT APPLIED\n")
+    print(diff)
+
+    try:
+        approval = input(
+            "\nType YES to apply this patch and run tests. "
+            "Anything else cancels: "
+        ).strip()
+    except (EOFError, KeyboardInterrupt):
+        return "Cancelled. No files were changed."
+
+    if approval != "YES":
+        return "Cancelled. No files were changed."
+
+    # Re-check the path and contents after human review.
+    try:
+        current_root = _project_root()
+        current_target = get_safe_target(file_path, current_root)
+
+        if current_target != target:
+            return "Rejected: the target path changed during review."
+
+        if _read_utf8(target) != original:
+            return (
+                "Rejected: the file changed during review. "
+                "Generate a new proposal."
+            )
+    except Exception as exc:
+        return f"Rejected: could not recheck the file: {exc}"
+
+    print(
+        f"\nApplying patch to {file_path}. "
+        "A backup will be retained."
+    )
+    print("Running tests...")
+
+    # Keep one implementation of backup, atomic replacement, sandbox testing,
+    # and rollback so CLI and approval workflows behave consistently.
+    try:
+        result = _apply_validated_patch(
+            target,
+            original,
+            proposed,
+            project_root=current_root,
+        )
+    except Exception as exc:
+        # _apply_validated_patch performs rollback before raising. Return its
+        # original message unchanged so callers can identify "Tests failed".
+        return str(exc)
+
+    print(result)
+    return result

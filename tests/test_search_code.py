@@ -46,3 +46,24 @@ def test_read_file_rejects_backup_files(tmp_path, monkeypatch):
         "Backup files are excluded from source inspection."
     )
     assert "OUTDATED_AUTH_CODE" not in result
+
+
+def test_search_code_excludes_rag_metadata(tmp_path, monkeypatch):
+    metadata_dir = tmp_path / ".devpilot"
+    metadata_dir.mkdir()
+
+    (metadata_dir / "rag_freshness_metadata.json").write_text(
+        '{"tests/test_search_code.py": "UNIQUE_RAG_MARKER"}',
+        encoding="utf-8",
+    )
+    (tmp_path / "auth.py").write_text(
+        "UNIQUE_RAG_MARKER\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(devpilot, "PROJECT_ROOT", tmp_path)
+
+    results = devpilot.search_code("UNIQUE_RAG_MARKER")
+
+    assert "auth.py:1:" in results
+    assert "rag_freshness_metadata.json" not in results

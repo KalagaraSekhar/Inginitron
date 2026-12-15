@@ -50,14 +50,15 @@ def test_approved_patch_creates_backup_and_applies(
     )
     monkeypatch.setattr("builtins.input", lambda _: "YES")
     monkeypatch.setattr(
-        patches.subprocess,
-        "run",
-        lambda *args, **kwargs: SimpleNamespace(
-            returncode=0,
-            stdout="2 passed",
-            stderr="",
-        ),
-    )
+    "app.sandbox.run_pytest_sandbox",
+    lambda *args, **kwargs: SimpleNamespace(
+        status="passed",
+        returncode=0,
+        stdout="2 passed",
+        stderr="",
+        message="Sandbox tests passed",
+    ),
+)
 
     result = patches.propose_and_apply(
         "demo.py", "Update the value"
@@ -78,14 +79,15 @@ def test_failed_tests_restore_original_file(
     )
     monkeypatch.setattr("builtins.input", lambda _: "YES")
     monkeypatch.setattr(
-        patches.subprocess,
-        "run",
-        lambda *args, **kwargs: SimpleNamespace(
-            returncode=1,
-            stdout="1 failed",
-            stderr="",
-        ),
-    )
+    "app.sandbox.run_pytest_sandbox",
+    lambda *args, **kwargs: SimpleNamespace(
+        status="failed",
+        returncode=1,
+        stdout="1 failed",
+        stderr="",
+        message="Sandbox tests failed",
+    ),
+)
 
     result = patches.propose_and_apply(
         "demo.py", "Update the value"

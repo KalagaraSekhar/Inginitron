@@ -2,9 +2,9 @@ import json
 from pathlib import Path
 
 try:
-    from .patch_proposals import propose_and_apply
+    from .patch_proposals import create_patch_proposal
 except ImportError:
-    from patch_proposals import propose_and_apply
+    from .patch_proposals import create_patch_proposal
 
 try:
     from .rag import ask_project
@@ -16,9 +16,16 @@ try:
 except ImportError:
     from agents import Orchestrator
 
+try:
+    from .sandbox import run_pytest_sandbox
+except ImportError:
+    from sandbox import run_pytest_sandbox
+
 import re
 import subprocess
 import sys
+import time
+import os
 import ollama
 try:
     from .mcp_adapter import (
@@ -30,12 +37,37 @@ except ImportError:
         discover_mcp_tools,
         execute_mcp_tool,
     )
+from app.repo_intelligence import (
+    build_dependency_graph,
+    format_dependency_report,
+    analyze_change_impact,
+    format_impact_report,
+)
+
+from app.quality_intelligence import (
+    analyze_code_quality,
+    format_quality_report,
+    scan_security_patterns,
+    format_security_report,
+    analyze_test_mapping,
+    format_test_mapping_report,
+    run_quality_review,
+    format_quality_review,
+)
 
 # ============================================================
 # CONFIGURATION
 # ============================================================
-MODEL = "qwen2.5-coder:7b"
+MODEL = "qwen2.5-coder:3b"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+def _project_root() -> Path:
+    try:
+        from app.projects.execution_context import get_execution_root
+    except ImportError:
+        from projects.execution_context import get_execution_root
+    return get_execution_root(PROJECT_ROOT)
+
 IGNORED_DIRECTORIES = {
     ".git",
     ".venv",
@@ -44,7 +76,26 @@ IGNORED_DIRECTORIES = {
     "node_modules",
     "dist",
     "build",
+    "target",
 }
+
+IGNORED_FILE_NAMES = {
+    ".env",
+    ".env.local",
+    ".env.development",
+    ".env.production",
+}
+
+IGNORED_FILE_SUFFIXES = (
+    ".bak",
+    ".backup",
+    ".openai-backup",
+    ".day2-backup",
+    ".day2-loop-backup",
+    "~",
+)
+
+
 # DevPilot's own files should normally not be treated as
 # application evidence when debugging another application.
 DEV_PILOT_FILES = {
@@ -76,8 +127,11 @@ AVAILABLE TOOLS
 4. run_tests()
    Execute the project's pytest test suite.
 
-5. analyze_project()
-   Perform a broad project analysis.
+5. 5. analyze_project(query=None)
+   Perform a broad project analysis when no query is supplied.
+   For a specific repository question, pass the question as query.
+   Specific questions are routed to ask_project() for relevant
+   source-grounded evidence.
 
 6. debug_project(issue)
    Investigate a reported software problem using source code,
@@ -91,6 +145,12 @@ AVAILABLE TOOLS
    Search the repository using local RAG and answer questions
    using retrieved evidence or the current source of a named Python function.
 
+9. map_dependencies()
+   Analyze local Python imports and identify module dependencies.
+
+10. analyze_change_impact_tool(target, max_depth=3)
+    Analyze potentially affected files and symbols when a file
+    or Python symbol changes.
 CRITICAL EVIDENCE RULES
 
 1. Never invent files, source code, variable values, test results,
@@ -233,6 +293,15 @@ For debugging requests, use the following structure:
 6. CONFIDENCE
    Explain why the selected verdict matches the available evidence.
 
+7. Never use placeholder paths such as:
+   "/path/to/app/agents/__init__.py"
+   "/app/app/agents/__init__.py"
+
+8. When list_project_files() returns a file path,
+   copy that exact relative path into read_file().
+
+9. Do not guess, invent, or reconstruct file paths.
+
 Never invent line numbers, test results, file contents, or
 successful reproductions.
 
@@ -275,64 +344,306 @@ If native tool calling is unavailable and the existing agent supports
 JSON tool-call fallback, use:
 {"name":"tool_name","arguments":{}}
 
+After receiving a tool result, inspect and reuse that result.
+Do not call the same tool again with identical arguments.
+If the result answers the user's request, provide the final
+answer immediately. Call additional tools only when necessary
+to obtain missing evidence.
+
 Never invent successful tool execution or file modifications.
+
+REPOSITORY INTELLIGENCE RULES:
+
+1. Use map_dependencies for dependency mapping.
+2. Use analyze_change_impact for change-impact questions.
+3. Report only files and relationships supported by tool output.
+4. Never invent filenames, functions, imports, or call sites.
+5. Separate findings into:
+   - Verified direct dependencies
+   - Potential indirect dependencies
+   - Unresolved or ambiguous relationships
+6. Include source file paths and line numbers wherever available.
+7. Clearly disclose limitations of static analysis.
+8. Never claim that a file depends on another file without evidence.
+9. Do not infer that a provider implements a tool schema
+   unless its actual source code has been inspected.
+
+FUNCTION IMPACT CLASSIFICATION:
+
+When analyzing a function, classify references into separate categories:
+
+1. DEFINITION
+   The actual function or method declaration.
+
+2. DIRECT CALL SITES
+   Actual executable calls to the function.
+   Include file path and line number.
+   Do not include documentation or comments.
+
+3. TOOL REGISTRATIONS
+   References inside tool registries or dispatch dictionaries.
+   These are registrations, not function calls.
+
+4. PROVIDER SCHEMAS
+   Inspect the actual provider source.
+   Report a schema only if its definition is verified.
+   Distinguish provider schemas from runtime tool registration.
+
+5. DOCUMENTATION REFERENCES
+   System prompts, help text, comments and descriptions.
+   Never classify these as executable call sites.
+
+6. INDIRECT IMPACTS
+   Clearly label these as potential impacts.
+   Explain the evidence and reasoning behind each one.
+
+7. EVIDENCE REQUIREMENTS
+   Every verified finding must include:
+   - Source file
+   - Exact line number
+   - Relevant code or import evidence
+
+Never invent line numbers.
+Never treat a text mention as an executable call.
+If a relationship cannot be verified, report it as unresolved.
+
+PHASE 3.3 ENGINEERING INTELLIGENCE:
+
+1. Use analyze_code_quality for maintainability analysis.
+2. Use scan_security_patterns for potential security issues.
+3. Use analyze_test_mapping for test-file mapping.
+4. Use run_quality_review for a combined engineering review.
+
+EVIDENCE RULES:
+- Report exact source paths and line numbers.
+- Treat security findings as potential issues, not proven vulnerabilities.
+- Never claim that filename-based test mapping is actual code coverage.
+- Clearly distinguish static-analysis findings from assumptions.
+- Never modify source files during a review.
+- Report files that could not be analyzed.
+
+PHASE 3.3 STRICT EVIDENCE RULES
+
+CODE QUALITY:
+- Every finding must include a source path and line number.
+- Duplicate code requires at least two matching source locations.
+- Do not recommend deleting modules based only on directory names.
+- Complexity metrics must be identified as approximate.
+
+SECURITY:
+- Distinguish eval() from ast.literal_eval().
+- Do not classify subprocess.run as vulnerable merely because
+  shell=False is not explicitly specified.
+- Inspect command arguments and user-controlled input flows.
+- Test fixtures and example strings are not production vulnerabilities.
+- Do not claim a vulnerability without supporting evidence.
+- Report possible issues separately from confirmed unsafe patterns.
+
+
+SECURITY SCANNER PRECISION RULES:
+
+1. TEST FIXTURES:
+   - Identify whether a dangerous expression is executable code
+     or merely text inside a test fixture.
+   - Do not classify test fixture strings as production vulnerabilities.
+   - Report intentional security test cases separately.
+   - Never recommend deleting a security test merely because
+     it contains an unsafe example.
+
+2. EVAL AND AST:
+   - Distinguish eval() from ast.literal_eval().
+   - ast.literal_eval() does not execute arbitrary Python expressions.
+   - Do not classify ast.literal_eval() as a vulnerability
+     without identifying a concrete risk.
+
+3. SUBPROCESS:
+   - Inspect the actual command arguments.
+   - Identify whether user-controlled input reaches the command.
+   - Check whether shell=True is enabled.
+   - Distinguish safe argument-list execution from shell execution.
+   - Do not report subprocess usage alone as a vulnerability.
+
+4. EVIDENCE:
+   - Every finding must identify the actual source expression.
+   - Include exact file path and line number.
+   - Identify whether evidence came from AST analysis
+     or manual source inspection.
+   - Never invent findings or line numbers.
+
+5. CONFIDENCE:
+   - Confirmed: source demonstrates the unsafe behavior.
+   - High: strong evidence of an exploitable condition.
+   - Medium: plausible risk requiring further inspection.
+   - Low: informational observation.
+   - Test fixture: intentional test-only example.
+
+
+TEST MAPPING:
+- Filename matching is not runtime test coverage.
+- Do not claim that a module is untested merely because
+  a matching test filename is missing.
+- Distinguish unit tests, integration tests and test discovery.
+- Never recommend deleting files based only on test mapping.
+
+ENGINEERING REVIEW:
+- Every recommendation must reference an underlying finding.
+- Include severity, confidence, evidence and remediation.
+- Never turn a heuristic into a confirmed vulnerability.
+- Do not recommend destructive repository changes without
+  inspecting the affected files and their references.
+- Report incomplete analysis explicitly.
+
 """
 
 # ============================================================
 # TOOL 1: LIST PROJECT FILES
 # ============================================================
+
 def list_project_files() -> str:
-    """
-    List relevant files in the current software project.
-    """
+    """List project files while skipping generated directories."""
     files = []
-    for path in PROJECT_ROOT.rglob("*"):
-        if not path.is_file():
-            continue
-        relative = path.relative_to(PROJECT_ROOT)
-        if any(
-            part in IGNORED_DIRECTORIES
-            for part in relative.parts
-        ):
-            continue
-        files.append(str(relative).replace("\\\\", "/"))
-    files.sort()
+    max_files = 300
+
+    for root, dirs, filenames in os.walk(
+        _project_root(),
+        topdown=True,
+        followlinks=False,
+    ):
+        root_path = Path(root)
+
+        dirs[:] = sorted(
+            directory
+            for directory in dirs
+            if directory not in IGNORED_DIRECTORIES
+            and directory != ".devpilot"
+        )
+
+
+        for filename in filenames:
+            if filename in IGNORED_FILE_NAMES:
+                continue
+
+            if filename.endswith(IGNORED_FILE_SUFFIXES):
+                continue
+
+            relative = (
+                root_path / filename
+            ).relative_to(_project_root())
+
+            files.append(relative.as_posix())
+
+
+            if len(files) >= max_files:
+                return (
+                    "\n".join(sorted(files))
+                    + f"\n\n[Listing limited to {max_files} files]"
+                )
+
     if not files:
         return "No project files found."
-    MAX_FILES = 300
-    if len(files) > MAX_FILES:
-        return (
-            "\n".join(files[:MAX_FILES])
-            + f"\n\n[Showing first {MAX_FILES} "
-              f"files out of {len(files)}]"
-        )
-    return "\n".join(files)
+
+    return "\n".join(sorted(files))
+
 # ============================================================
 # SAFETY HELPER
 # ============================================================
+
 def safe_project_path(file_path: str) -> Path:
     """
     Resolve a project-relative path safely.
     """
-    normalized = file_path.replace("\\\\", "/")
-    candidate = (
-        PROJECT_ROOT / normalized
-    ).resolve()
+    # Normalize arguments returned by the model/tool caller.
+    if isinstance(file_path, dict):
+        file_path = (
+            file_path.get("file_path")
+            or file_path.get("path")
+            or file_path.get("file")
+        )
+
+    if not isinstance(file_path, str) or not file_path.strip():
+        raise ValueError("file_path must be a non-empty string.")
+
+    normalized = file_path.replace("\\", "/").strip()
+
+# Handle common placeholder paths generated by local LLMs.
+    if normalized.startswith("/path/to/"):
+        normalized = normalized[len("/path/to/"):]
+
+    # Reject other absolute paths instead of allowing access outside the project.
+    if normalized.startswith("/"):
+        raise ValueError(
+            "Use a project-relative path, such as "
+            "'app/agents/__init__.py'."
+        )
+    candidate = (_project_root() / normalized).resolve()
+
     try:
-        candidate.relative_to(PROJECT_ROOT)
+        candidate.relative_to(_project_root().resolve())
     except ValueError:
         raise ValueError(
             "Access denied: path is outside the project."
         )
+
     return candidate
+
+
+def get_exact_variable_value(file_path: str, variable_name: str) -> str:
+    """Return a simple assigned variable value from a project file."""
+    path = safe_project_path(file_path)
+
+    if not path.is_file():
+        return f"File not found: {file_path}"
+
+    try:
+        source = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        return f"Unable to read file: {error}"
+
+    import ast
+
+    try:
+        tree = ast.parse(source)
+    except SyntaxError as error:
+        return f"Unable to parse file: {error}"
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            matches = any(
+                isinstance(target, ast.Name)
+                and target.id == variable_name
+                for target in node.targets
+            )
+            if matches:
+                try:
+                    return repr(ast.literal_eval(node.value))
+                except (ValueError, TypeError):
+                    return ast.unparse(node.value)
+
+        elif (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == variable_name
+            and node.value is not None
+        ):
+            try:
+                return repr(ast.literal_eval(node.value))
+            except (ValueError, TypeError):
+                return ast.unparse(node.value)
+
+    return f"Assignment for {variable_name} not found in {file_path}."
+
 # ============================================================
 # TOOL 2: READ FILE
 # ============================================================
 def read_file(file_path: str) -> str:
     """
     Read an actual text file from the project.
+    Return the complete file contents exactly as stored.
+    Do not summarize, truncate, or paraphrase the contents.
     """
     path = safe_project_path(file_path)
+    print("[DEBUG] _project_root():", _project_root())
+    print("[DEBUG] Requested path:", path)
     # Never treat backup copies as current source evidence.
     if (
     path.name.endswith(".devpilot.bak")
@@ -371,56 +682,93 @@ def read_file(file_path: str) -> str:
 # TOOL 3: SEARCH CODE
 # ============================================================
 
+
 def search_code(query: str) -> str:
     """
-    Search project source code, excluding backups and ignored directories.
+    Search project source code for literal matches and common
+    function-definition queries, excluding ignored directories
+    and backup files.
     """
     if not query or not query.strip():
         return "Search query cannot be empty."
 
     query = query.strip()
+    search_terms = [query]
+
+    function_name = query
+    for prefix in ("function ", "def ", "async def "):
+        if function_name.lower().startswith(prefix):
+            function_name = function_name[len(prefix):].strip()
+            break
+
+    if function_name and function_name not in search_terms:
+        search_terms.append(function_name)
+
     results = []
+    seen = set()
     max_results = 100
 
-    for path in PROJECT_ROOT.rglob("*"):
-        if not path.is_file():
-            continue
+    ignored_files = {
+        ".env",
+        ".env.local",
+        ".env.development",
+        ".env.production",
+    }
 
-        relative = path.relative_to(PROJECT_ROOT)
+    ignored_suffixes = (
+        ".devpilot.bak",
+        ".bak",
+        ".backup",
+        ".openai-backup",
+        "~",
+    )
 
-        if any(
-            part in IGNORED_DIRECTORIES
-            for part in relative.parts
-        ):
-            continue
+    for root, dirs, files in os.walk(_project_root(), followlinks=False):
+        # Prune directories BEFORE os.walk descends into them.
+        dirs[:] = [
+            directory for directory in dirs
+            if directory not in IGNORED_DIRECTORIES
+            and directory != ".devpilot"
+        ]
 
-        # Exclude DevPilot backups and editor backup files.
-        if (
-            path.name.endswith(".devpilot.bak")
-            or path.name.endswith(".bak")
-            or path.name.endswith("~")
-        ):
-            continue
-
-        try:
-            if path.stat().st_size > 500_000:
+        for filename in files:
+            if filename in ignored_files or filename.endswith(ignored_suffixes):
                 continue
-        except OSError:
-            continue
 
-        try:
-            content = path.read_text(encoding="utf-8")
-        except (UnicodeDecodeError, OSError):
-            continue
+            path = Path(root) / filename
 
-        for line_number, line in enumerate(
-            content.splitlines(), start=1
-        ):
-            if query.lower() in line.lower():
-                results.append(
+            try:
+                if path.is_symlink() or path.stat().st_size > 500_000:
+                    continue
+
+                content = path.read_text(encoding="utf-8")
+            except (UnicodeDecodeError, OSError):
+                continue
+
+            relative = path.relative_to(_project_root())
+
+            for line_number, line in enumerate(content.splitlines(), start=1):
+                matched_term = next(
+                    (
+                        term for term in search_terms
+                        if term.lower() in line.lower()
+                    ),
+                    None,
+                )
+
+                if matched_term is None:
+                    continue
+
+                result = (
                     f"{relative.as_posix()}:{line_number}: "
                     f"{line.strip()}"
                 )
+
+                if result in seen:
+                    continue
+
+                seen.add(result)
+                results.append(result)
 
                 if len(results) >= max_results:
                     return (
@@ -433,48 +781,44 @@ def search_code(query: str) -> str:
 
     return "\n".join(results)
 
+
 # ============================================================
 # TOOL 4: RUN TESTS
 # ============================================================
+
+
 def run_tests() -> str:
     """
-    Execute pytest using the current Python environment.
+    Execute pytest inside the isolated Docker sandbox.
+    Never fall back to host execution.
     """
     try:
-        result = subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "pytest",
-                "-q",
-            ],
-            cwd=PROJECT_ROOT,
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-        output = ""
+        result = run_pytest_sandbox(_project_root())
+
+        output = [
+            f"Sandbox status: {result.status.upper()}",
+            f"Message: {result.message}",
+        ]
+
+        if result.returncode is not None:
+            output.append(f"Exit code: {result.returncode}")
+
         if result.stdout:
-            output += result.stdout
+            output.append(f"STDOUT:\n{result.stdout}")
+
         if result.stderr:
-            output += (
-                "\nSTDERR:\n"
-                + result.stderr
-            )
-        if not output.strip():
-            output = "pytest produced no output."
-        return (
-            f"Exit code: {result.returncode}\n\n"
-            f"{output[-12000:]}"
-        )
-    except subprocess.TimeoutExpired:
-        return (
-            "Tests timed out after 120 seconds."
-        )
+            output.append(f"STDERR:\n{result.stderr}")
+
+        return "\n\n".join(output)[-12000:]
+
     except Exception as error:
         return (
-            f"Failed to run tests: {error}"
+            "Sandbox execution failed. "
+            "Tests were not executed on the host. "
+            f"Error: {error}"
         )
+
+
 # ============================================================
 # HELPER: EXTRACT FILE PATHS FROM SEARCH RESULTS
 # ============================================================
@@ -867,74 +1211,193 @@ def debug_project(issue: str) -> str:
 # ============================================================
 # TOOL 6: ANALYZE PROJECT
 # ============================================================
-def analyze_project() -> str:
+
+def analyze_project(query: str | None = None) -> str:
     """
-    Perform a broad project investigation.
+    Build a compact, source-first report for project analysis.
+    
+     If a specific repository question is provided, retrieve
+    relevant evidence using the RAG system instead.
     """
+    if query and query.strip():
+        return ask_project(query.strip())
     report = []
+    max_chars_per_file = 10000
+
+    
     report.append(
-        "=== PROJECT STRUCTURE ==="
+        "=== ANALYSIS RULES ===\n"
+        "Identify the overall project's primary function, not merely "
+        "the technologies used by its frontend. First determine what "
+        "the backend, agent orchestration, and tool-execution code "
+        "actually implement. Use frontend files only to explain the "
+        "user interface and supporting technologies.\n"
+        "Treat source code as primary evidence. File names and directory "
+        "listings alone do not prove functionality. Distinguish implemented "
+        "behavior from inference. Reference file paths and actual function "
+        "or class names. Do not invent features.\n"
+        "When asked about the project's primary function, summarize the "
+        "overall purpose in 2-4 sentences. Explain what the application "
+        "does, its main capabilities supported by source evidence, and "
+        "how its major components contribute. Do not answer with only a "
+        "list of frameworks, imports, dependencies, or UI components."
     )
+
+    # 1. Compact source-oriented file overview.
+    report.append("\n=== SOURCE FILE OVERVIEW ===")
     try:
-        report.append(
-            list_project_files()
-        )
+        files = list_project_files().splitlines()
+        excluded_dirs = {
+            "dist", "target", "node_modules", "build",
+            ".git", ".venv", "__pycache__", ".pytest_cache",
+        }
+
+        relevant = []
+        for line in files:
+            normalized = line.replace("\\", "/").strip()
+            if not normalized or normalized.startswith("[Showing first"):
+                continue
+
+            parts = normalized.split("/")
+            if any(part in excluded_dirs for part in parts):
+                continue
+
+            # Avoid clutter from backups, generated indexes and lockfiles.
+            name = parts[-1].lower()
+            if (
+                name.endswith((".bak", ".backup", ".lock"))
+                or name.endswith("~")
+                or name == "rag_index.json"
+            ):
+                continue
+
+            relevant.append(normalized)
+
+        report.append("\n".join(relevant[:40]))
+        if len(relevant) > 40:
+            report.append(
+                f"[Omitted {len(relevant) - 40} additional paths]"
+            )
     except Exception as error:
-        report.append(
-            f"Unable to inspect project: {error}"
-        )
-    report.append(
-        "\n=== CODE SEARCH ==="
+        report.append(f"Unable to list files: {error}")
+
+
+    source_files = (
+        # Core agent behavior
+        "app/devpilot.py",
+        "app/agents/orchestrator.py",
+        "app/agents/base.py",
+        "app/agents/code_analyst.py",
+        "app/agents/debug_agent.py",
+        "app/agents/research_agent.py",
+        "app/agents/review_agent.py",
+
+        # Tool execution and extended capabilities
+        "app/mcp_adapter.py",
+        "app/mcp_client.py",
+        "app/rag.py",
+        "app/patch_proposals.py",
+
+        # Backend interface
+        "app/desktop_api.py",
+
+        # Supporting frontend evidence
+        "apps/desktop/package.json",
+        "apps/desktop/src/App.tsx",
+        "apps/desktop/src/main.tsx",
     )
-    for query in [
-        "TODO",
-        "FIXME",
-        "except",
-        "subprocess",
-        "ollama",
-    ]:
-        report.append(
-            f"\n--- Search: {query} ---"
-        )
+
+
+    report.append("\n=== PRIMARY SOURCE EVIDENCE ===")
+    for file_path in source_files:
         try:
-            report.append(
-                search_code(query)
-            )
+            content = read_file(file_path)
+            if content.startswith((
+                "File not found:",
+                "Path is not a file:",
+                "Cannot read",
+            )):
+                report.append(f"\n--- {file_path}: unavailable ---")
+                continue
+
+            report.append(f"\n--- SOURCE FILE: {file_path} ---")
+            report.append(content[:max_chars_per_file])
+
+            if len(content) > max_chars_per_file:
+                report.append(
+                    f"[Truncated after {max_chars_per_file} characters]"
+                )
         except Exception as error:
-            report.append(
-                f"Search failed: {error}"
-            )
-    report.append(
-        "\n=== MAIN APPLICATION ==="
-    )
-    try:
-        content = read_file(
-            "app/devpilot.py"
-        )
-        if len(content) > 30_000:
-            content = (
-                content[:30_000]
-                + "\n\n[File truncated]"
-            )
-        report.append(
-            content
-        )
-    except Exception as error:
-        report.append(
-            f"Unable to read main application: {error}"
-        )
-    report.append(
-        "\n=== TEST RESULTS ==="
-    )
-    try:
-        report.append(
-            run_tests()
-        )
-    except Exception as error:
-        report.append(
-            f"Unable to run tests: {error}"
-        )
+            report.append(f"\n--- {file_path}: read error: {error} ---")
+
+    # 3. Documentation is supporting evidence, not the main source.
+    report.append("\n=== SUPPORTING DOCUMENTATION ===")
+    for file_path in ("README.md", "apps/desktop/README.md"):
+        try:
+            content = read_file(file_path)
+            if content.startswith((
+                "File not found:",
+                "Path is not a file:",
+                "Cannot read",
+            )):
+                continue
+
+            report.append(f"\n--- DOCUMENTATION: {file_path} ---")
+            report.append(content[:2000])
+        except Exception as error:
+            report.append(f"Unable to read {file_path}: {error}")
+
     return "\n".join(report)
+
+# ============================================================
+# TOOL 7: REPOSITORY DEPENDENCY MAPPING
+# ============================================================
+
+def map_dependencies() -> str:
+    """Map local Python module dependencies."""
+    graph = build_dependency_graph(str(_project_root()))
+    return format_dependency_report(graph)
+
+
+# ============================================================
+# TOOL 8: CHANGE IMPACT ANALYSIS
+# ============================================================
+
+def analyze_change_impact_tool(
+    target: str,
+    max_depth: int = 3,
+) -> str:
+    """Identify potentially affected files and symbols."""
+    result = analyze_change_impact(
+        str(_project_root()),
+        target,
+        max_depth,
+    )
+    return format_impact_report(result)
+
+def analyze_code_quality_tool() -> str:
+    return format_quality_report(
+        analyze_code_quality(str(_project_root()))
+    )
+
+
+def scan_security_patterns_tool() -> str:
+    return format_security_report(
+        scan_security_patterns(str(_project_root()))
+    )
+
+
+def analyze_test_mapping_tool() -> str:
+    return format_test_mapping_report(
+        analyze_test_mapping(str(_project_root()))
+    )
+
+
+def run_quality_review_tool() -> str:
+    return format_quality_review(
+        run_quality_review(str(_project_root()))
+    )
+
 # ============================================================
 # TOOL REGISTRY
 # ============================================================
@@ -945,9 +1408,16 @@ AVAILABLE_TOOLS = {
     "run_tests": run_tests,
     "analyze_project": analyze_project,
     "debug_project": debug_project,
-    "propose_and_apply": propose_and_apply,
     "ask_project": ask_project,
-}
+    "get_exact_variable_value": get_exact_variable_value,
+    "create_patch_proposal": create_patch_proposal,
+    "map_dependencies": map_dependencies,
+    "analyze_change_impact": analyze_change_impact_tool,
+    "analyze_code_quality": analyze_code_quality_tool,
+    "scan_security_patterns": scan_security_patterns_tool,
+    "analyze_test_mapping": analyze_test_mapping_tool,
+    "run_quality_review": run_quality_review_tool,
+    }
 # ============================================================
 # JSON TOOL-CALL PARSER
 # ============================================================
@@ -1011,34 +1481,172 @@ def extract_json_tool_call(content: str):
 def normalize_arguments(arguments):
     """
     Normalize Ollama tool arguments.
+    Supports JSON strings and unnecessary nested args wrappers.
     """
     if arguments is None:
         return {}
-    if isinstance(arguments, dict):
-        return arguments
+
     if isinstance(arguments, str):
         try:
-            parsed = json.loads(
-                arguments
-            )
-            if isinstance(parsed, dict):
-                return parsed
+            arguments = json.loads(arguments)
         except json.JSONDecodeError:
             return {}
-    return {}
+
+    if not isinstance(arguments, dict):
+        return {}
+
+    # Unwrap model-generated nested arguments.
+    if (
+        "args" in arguments
+        and isinstance(arguments["args"], dict)
+        and len(arguments) == 1
+    ):
+        arguments = arguments["args"]
+
+    return arguments
+
+
+MAX_TOOL_ROUNDS = 9
+def classify_request_intent(message: str) -> str:
+    """Classify a request into a focused DevPilot workflow."""
+
+    text = " ".join(message.lower().split())
+
+    # Conversational requests
+    greetings = {
+        "hi", "hello", "hey",
+        "hi devpilot", "hello devpilot", "hey devpilot",
+    }
+    if text.rstrip("!?.,") in greetings:
+        return "greeting"
+
+    # Project-wide analysis
+    project_analysis = (
+        "walk me through this repository",
+        "walk me through the project",
+        "give me a repository overview",
+        "project overview",
+        "summarize this project",
+        "what does this project do",
+        "analyze my project structure",
+        "summarize its architecture",
+        "explain the project architecture",
+        "architectural bottlenecks",
+    )
+    if any(phrase in text for phrase in project_analysis):
+        return "project_analysis"
+
+    # Security review
+    security_terms = (
+        "security review",
+        "security vulnerabilities",
+        "security problems",
+        "security risks",
+        "secure this project",
+        "authentication security",
+    )
+    if any(term in text for term in security_terms):
+        return "security_review"
+
+    # Testing and release readiness
+    testing_terms = (
+        "what should i test",
+        "tests before deployment",
+        "test coverage",
+        "testing strategy",
+        "deployment readiness",
+        "release readiness",
+    )
+    if any(term in text for term in testing_terms):
+        return "testing_review"
+
+    # Maintainability and code quality
+    quality_terms = (
+        "improve maintainability",
+        "code quality",
+        "refactor this project",
+        "technical debt",
+        "incomplete parts",
+        "what is incomplete",
+    )
+    if any(term in text for term in quality_terms):
+        return "code_review"
+
+    # Debugging and failures
+    debugging_terms = (
+        "what happens when a tool call fails",
+        "tool call failure",
+        "why does this fail",
+        "debug this",
+        "trace this error",
+        "fix this bug",
+        "exception",
+        "stack trace",
+    )
+    if any(term in text for term in debugging_terms):
+        return "debugging"
+
+    # Request flow and component interactions
+    architecture_terms = (
+        "what happens when a user sends a request",
+        "explain the request flow",
+        "trace a user request",
+        "explain the application flow",
+        "how does the ui communicate with the api",
+        "how does the frontend communicate with the backend",
+        "explain the data flow",
+        "how do the components work together",
+    )
+    if any(term in text for term in architecture_terms):
+        return "request_flow"
+
+    # Code navigation and implementation questions
+    code_terms = (
+        "find the function",
+        "find function",
+        "where is the function",
+        "where is the class",
+        "where is the entry point",
+        "application's entry point",
+        "which module is responsible",
+        "where is the retrieval pipeline",
+        "where is authentication implemented",
+        "explain this function",
+        "explain this file",
+        "find this method",
+        "search the code",
+    )
+    if any(term in text for term in code_terms):
+        return "code_exploration"
+
+    return "general"
+
 
 # ============================================================
 # AGENT LOOP
 # ============================================================
 
-def run_agent(messages):
-    """
-    Run DevPilot until a final answer is produced.
-    """
-    MAX_TOOL_ROUNDS = 10
-    tool_round = 0
+def run_agent(messages, execution_context=None):
+    """Run DevPilot with request-local project context; CLI callers remain compatible."""
+    if execution_context is None:
+        return _run_agent_in_context(messages, None)
+    try:
+        from app.projects.execution_context import use_execution_context
+    except ImportError:
+        from projects.execution_context import use_execution_context
+    with use_execution_context(execution_context):
+        return _run_agent_in_context(messages, execution_context)
 
-    # Identify the latest user request.
+def _run_agent_in_context(messages, execution_context=None):
+    """Internal agent loop. Context is isolated with ContextVar, never a mutable root global."""
+
+    tool_round = 0
+    previous_tool_calls = set()
+    force_final_answer = False
+
+    # --------------------------------------------------------
+    # Identify the latest user request
+    # --------------------------------------------------------
     latest_user_message = next(
         (
             message.get("content", "")
@@ -1049,159 +1657,587 @@ def run_agent(messages):
         "",
     )
 
-    # Route the request to a specialist.
-    orchestration = Orchestrator()
-    specialist = orchestration.get_guidance(
+    request_intent = classify_request_intent(
         latest_user_message
     )
 
     print(
-        f"[DevPilot specialist: {specialist.agent_name}]"
+        f"[DevPilot intent: {request_intent}]",
+        flush=True,
+    )
+
+    
+    # --------------------------------------------------------
+    # Handle simple greetings without invoking tools
+    # --------------------------------------------------------
+    normalized_message = " ".join(
+        latest_user_message.lower().split()
+    )
+
+    # Normalize common punctuation for greeting detection.
+    normalized_message = (
+        normalized_message
+        .replace("!", "")
+        .replace("?", "")
+        .replace(".", "")
+        .replace(",", "")
+    )
+
+    simple_greetings = {
+        "hi",
+        "hello",
+        "hey",
+        "hi devpilot",
+        "hello devpilot",
+        "hey devpilot",
+        "hi devpilot what can you help me with",
+        "hello devpilot what can you help me with",
+        "hey devpilot what can you help me with",
+        "what can you help me with",
+    }
+
+    if normalized_message in simple_greetings:
+        return (
+            "Hi! I'm DevPilot, your local AI coding assistant. "
+            "I can help you explore your project, search and explain "
+            "code, run tests, investigate bugs, and propose fixes. "
+            "What would you like to work on?"
+        )
+
+
+    
+
+    request_intent = classify_request_intent(
+        latest_user_message
+    )
+
+    print(
+        f"[DevPilot intent: {request_intent}]",
+        flush=True,
+    )
+
+    is_project_summary_request = (
+        request_intent == "project_analysis"
+    )
+
+
+    # --------------------------------------------------------
+    # Route the request to a specialist
+    # --------------------------------------------------------
+    orchestration = Orchestrator()
+    specialist = orchestration.get_guidance(latest_user_message)
+
+    print(
+        f"[DevPilot specialist: {specialist.agent_name}]",
+        flush=True,
     )
 
     # Build request-specific messages without modifying the
     # persistent conversation history.
     request_messages = list(messages)
 
-    # Add specialist guidance immediately after the original
-    # system prompt, without saving it to persistent history.
+    specialist_message = {
+        "role": "system",
+        "content": (
+            f"Current specialist: {specialist.agent_name}\n"
+            f"Detected request intent: {request_intent}\n"
+            f"Specialist guidance: {specialist.output}\n"
+            "Use existing tools when they are necessary to investigate "
+            "the request. For greetings and simple general questions, "
+            "answer directly without unnecessary tool calls. "
+            "Base conclusions on evidence and preserve all "
+            "existing safety requirements."
+        ),
+    }
+
     if (
         request_messages
         and isinstance(request_messages[0], dict)
         and request_messages[0].get("role") == "system"
     ):
-        request_messages.insert(
-            1,
-            {
-                "role": "system",
-                "content": (
-                    f"Current specialist: {specialist.agent_name}\n"
-                    f"Specialist guidance: {specialist.output}\n"
-                    "Use existing tools to investigate the request. "
-                    "Base conclusions on evidence and preserve all "
-                    "existing safety requirements."
-                ),
-            },
-        )
+        request_messages.insert(1, specialist_message)
     else:
-        request_messages.insert(
-            0,
-            {
-                "role": "system",
-                "content": (
-                    f"Current specialist: {specialist.agent_name}\n"
-                    f"Specialist guidance: {specialist.output}\n"
-                    "Use existing tools to investigate the request. "
-                    "Base conclusions on evidence and preserve all "
-                    "existing safety requirements."
-                ),
-            },
-        )
+        request_messages.insert(0, specialist_message)
 
-    # Preserve existing MCP integration.
+    # --------------------------------------------------------
+    # Preserve MCP integration
+    # --------------------------------------------------------
     mcp_tools = discover_mcp_tools()
     mcp_tool_names = {
         tool["function"]["name"]
         for tool in mcp_tools
     }
 
-    while True:
-        tool_round += 1
-        if tool_round > MAX_TOOL_ROUNDS:
-            return (
-                "DevPilot stopped the investigation because "
-                "the maximum number of tool rounds was reached."
+    
+    # --------------------------------------------------------
+    # Gemini primary provider with safe Ollama fallback
+    # --------------------------------------------------------
+    from functools import wraps
+
+    provider = os.getenv("DEV_PILOT_PROVIDER", "gemini").lower()
+    print(
+    f"[DevPilot provider] Selected: {provider}",
+    flush=True,
+    )
+
+    if provider == "gemini":
+        try:
+            from .gemini_provider import run_gemini_agent
+        except ImportError:
+            from gemini_provider import run_gemini_agent
+
+        gemini_tool_state = {"executed": False}
+
+        def track_tool_execution(function):
+            @wraps(function)
+            def tracked(*args, **kwargs):
+                print(
+                    f"[DevPilot debug] Gemini executing tool: {function.__name__}",
+                    flush=True,
+                )
+                gemini_tool_state["executed"] = True
+                return function(*args, **kwargs)
+            return tracked
+
+        tracked_tools = {
+            name: track_tool_execution(function)
+            for name, function in AVAILABLE_TOOLS.items()
+        }
+
+        def tracked_mcp_execution(name, arguments):
+            gemini_tool_state["executed"] = True
+            return execute_mcp_tool(name, arguments)
+
+        try:
+            print(
+                "[DevPilot] Attempting Gemini request...",
+                flush=True,
+            )
+            gemini_result = run_gemini_agent(
+                messages=request_messages,
+                available_tools=tracked_tools,
+                mcp_tools=mcp_tools,
+                execute_mcp_tool=tracked_mcp_execution,
+                max_tool_rounds=MAX_TOOL_ROUNDS,
             )
 
-        # ----------------------------------------------------
-        # Ask Qwen through Ollama
-        # ----------------------------------------------------
-        response = ollama.chat(
-            model=MODEL,
-            messages=request_messages,
-            tools=[
-                list_project_files,
-                read_file,
-                search_code,
-                run_tests,
-                analyze_project,
-                debug_project,
-                propose_and_apply,
-                ask_project,
-            ] + mcp_tools,
+            print(
+                "[DevPilot debug] Gemini response:",
+                repr(gemini_result)[:2000],
+                flush=True,
+            )
+
+            return gemini_result
+
+        
+        except Exception as error:
+            print(
+                f"[DevPilot Gemini error] {error}",
+                flush=True,
+            )
+
+            failure_response = _gemini_failure_response(
+                gemini_tool_state["executed"]
+            )
+
+            if failure_response is not None:
+                print(
+                    "[DevPilot] Gemini failed after tool execution. "
+                    "Automatic fallback blocked to prevent duplicate operations.",
+                    flush=True,
+                )
+                return failure_response
+
+            print(
+                "[DevPilot] Gemini unavailable. "
+                "Switching to Ollama.",
+                flush=True,
+            )
+
+        # IMPORTANT:
+        # Do not return here.
+        # Execution must continue into the existing Ollama implementation.
+
+
+
+    # --------------------------------------------------------
+    # Answer project-summary requests using source evidence
+    # --------------------------------------------------------
+    if is_project_summary_request:
+        try:
+            print(
+                "[DevPilot analysis] Collecting project evidence...",
+                flush=True,
+            )
+
+            project_evidence = analyze_project()
+
+            print(
+                "[DevPilot evidence preview]\n",
+                str(project_evidence)[:5000],
+                flush=True,
+            )
+
+            summary_messages = [
+                {
+                    "role": "system",
+                    "content": (
+                        "You are DevPilot, a software project analyst. "
+                        "Explain the actual implementation using the "
+                        "provided source evidence. Identify the project's "
+                        "purpose and core functionality first. Prioritize "
+                        "evidence from the core agent, orchestration, "
+                        "tool execution, and backend implementation. "
+                        "Do not output JSON, tool definitions, or MCP "
+                        "configuration. Answer naturally and follow the "
+                        "requested format. Mention only behavior supported "
+                        "by evidence. Do not invent technologies, features, "
+                        "architecture, retrieval algorithms, databases, "
+                        "embeddings, or ranking methods. If evidence is "
+                        "insufficient, state what is missing. Cite relevant "
+                        "source paths and function or class names. "
+                        "RAG means Retrieval-Augmented Generation."
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": (
+                        "USER QUESTION:\n"
+                        + latest_user_message
+                        + "\n\nPROJECT SOURCE EVIDENCE:\n"
+                        + str(project_evidence)[:18000]
+                    ),
+                },
+            ]
+
+            summary_response = ollama.chat(
+                model=MODEL,
+                messages=summary_messages,
+                options={
+                    "temperature": 0,
+                    "num_predict": 350,
+                },
+            )
+
+            summary = (
+                summary_response.message.content or ""
+            ).strip()
+
+            if summary:
+                return summary
+
+            return (
+                "DevPilot could not generate a project summary. "
+                "Check the backend terminal for details."
+            )
+
+        except Exception as error:
+            print(
+                f"[DevPilot analysis error] {error}",
+                flush=True,
+            )
+            return (
+                "DevPilot could not analyze the project. "
+                "Check the backend terminal for details."
+            )
+
+    # --------------------------------------------------------
+    # Helper: generate a final answer without tools
+    # --------------------------------------------------------
+    def generate_final_answer(reason):
+        final_messages = list(request_messages)
+        final_messages.append({
+            "role": "system",
+            "content": (
+                f"{reason}\n"
+                "Answer the user's original question now, using the "
+                "available conversation and tool results. Do not request "
+                "or call tools. If the evidence is insufficient, explain "
+                "what is missing. Return a natural-language answer, "
+                "not a tool-call JSON object."
+            ),
+        })
+
+        try:
+            final_response = ollama.chat(
+                model=MODEL,
+                messages=final_messages,
+                options={
+                    "temperature": 0,
+                    "num_predict": 256,
+                },
+            )
+            print(
+                "[DevPilot] Final-answer inference completed.",
+                flush=True,
+            )
+
+            answer = (
+                final_response.message.content or ""
+            ).strip()
+
+            print(
+                f"[DevPilot] Final-answer length: {len(answer)} characters.",
+                flush=True,
+            )
+
+            if answer:
+                return answer
+
+        except Exception as error:
+            print(
+                f"[DevPilot final-answer error] {error}",
+                flush=True,
+            )
+
+        return (
+            "DevPilot reached the maximum number of tool rounds. "
+            "The investigation could not be completed within "
+            "the available tool limit."
+        )
+
+    # --------------------------------------------------------
+    # Main agent loop
+    # --------------------------------------------------------
+    while True:
+        if tool_round >= MAX_TOOL_ROUNDS:
+            print(
+                "[DevPilot warning] Maximum tool rounds reached.",
+                flush=True,
+            )
+
+            return generate_final_answer(
+                "The tool-call limit has been reached."
+            )
+
+        tool_round += 1
+
+        # If a duplicate call was detected, this turn has no tools.
+        final_only = force_final_answer
+        force_final_answer = False
+
+        model_start = time.perf_counter()
+
+        try:
+            if final_only:
+                response = ollama.chat(
+                    model=MODEL,
+                    messages=request_messages,
+                    options={
+                        "temperature": 0,
+                        "num_predict": 256,
+                    },
+                )
+            else:
+                response = ollama.chat(
+                    model=MODEL,
+                    messages=request_messages,
+                    tools=[
+                        list_project_files,
+                        read_file,
+                        search_code,
+                        run_tests,
+                        analyze_project,
+                        debug_project,
+                        create_patch_proposal,
+                        ask_project,
+                        map_dependencies,
+                        analyze_change_impact_tool,
+                    ] + mcp_tools,
+                )
+
+        except Exception as error:
+            print(
+                f"[DevPilot model error] {error}",
+                flush=True,
+            )
+            return (
+                "DevPilot encountered an error while generating "
+                "a response. Check the backend terminal for details."
+            )
+
+        print(
+            f"[DevPilot timing] Model inference: "
+            f"{time.perf_counter() - model_start:.3f}s",
+            flush=True,
         )
 
         assistant_message = response.message
-        # ----------------------------------------------------
-        # Save assistant message
-        # ----------------------------------------------------
-        request_messages.append(
-        assistant_message
+        content = (assistant_message.content or "").strip()
+
+        print(
+            "[DevPilot debug] Assistant response:",
+            content[:500],
+            flush=True,
         )
-        # ----------------------------------------------------
-        # Native Ollama tool calls
-        # ----------------------------------------------------
-        tool_calls = (
-            assistant_message.tool_calls
-        )
-        # ----------------------------------------------------
-        # JSON fallback
-        # ----------------------------------------------------
-        if not tool_calls:
-            parsed_tool_call = (
-                extract_json_tool_call(
-                    assistant_message.content
-                )
-            )
-            if parsed_tool_call is not None:
-                tool_calls = [
-                    parsed_tool_call
-                ]
-        # ----------------------------------------------------
-        # Final answer
-        # ----------------------------------------------------
-        if not tool_calls:
-            return assistant_message.content
-        # ----------------------------------------------------
-        # Execute tools
-        # ----------------------------------------------------
-        for tool_call in tool_calls:
-            # Native Ollama call.
-            if hasattr(
-                tool_call,
-                "function"
-            ):
-                tool_name = (
-                    tool_call.function.name
-                )
-                arguments = (
-                    normalize_arguments(
-                        tool_call.function.arguments
-                    )
-                )
-            # JSON fallback.
-            else:
-                tool_name = (
-                    tool_call.get("name")
-                )
-                arguments = (
-                    normalize_arguments(
-                        tool_call.get(
-                            "arguments",
-                            {}
-                        )
-                    )
-                )
-            print(
-                f"\n[DevPilot → Tool: {tool_name}]"
-            )
-            print(
-                f"[Arguments: {arguments}]"
+
+        # Never parse tool calls or execute tools in final-only mode.
+        if final_only:
+            if content:
+                return content
+
+            return (
+                "DevPilot reached the maximum number of tool rounds "
+                "or detected a repeated tool call. The investigation "
+                "could not be completed within the available tool limit."
             )
 
-            # ------------------------------------------------
-            # Find and execute the requested tool
-            # ------------------------------------------------
+        # ----------------------------------------------------
+        # Detect native tool calls
+        # ----------------------------------------------------
+        tool_calls = assistant_message.tool_calls or []
+        json_fallback = False
+
+        # ----------------------------------------------------
+        # JSON fallback for models that return tool calls as text
+        # ----------------------------------------------------
+        if not tool_calls and content:
+            try:
+                parsed_tool_call = extract_json_tool_call(content)
+            except Exception as error:
+                print(
+                    f"[DevPilot JSON parser error] {error}",
+                    flush=True,
+                )
+                parsed_tool_call = None
+
+            if parsed_tool_call is not None:
+                tool_calls = [parsed_tool_call]
+                json_fallback = True
+
+        # ----------------------------------------------------
+        # No tool requested: return the final answer
+        # ----------------------------------------------------
+        if not tool_calls:
+            request_messages.append(assistant_message)
+
+            if content:
+                return content
+
+            return "I couldn't generate a response."
+
+        # ----------------------------------------------------
+        # Preserve the assistant/tool conversation
+        # ----------------------------------------------------
+        if json_fallback:
+            request_messages.append({
+                "role": "assistant",
+                "content": content,
+            })
+        else:
+            request_messages.append(assistant_message)
+
+
+        
+        # ----------------------------------------------------
+        # Execute requested tools
+        # ----------------------------------------------------
+        repeated_call_detected = False
+
+        for tool_call in tool_calls:
+            # Extract tool name and arguments
+            if hasattr(tool_call, "function"):
+                tool_name = tool_call.function.name
+                arguments = normalize_arguments(
+                    tool_call.function.arguments
+                )
+            elif isinstance(tool_call, dict):
+                tool_name = tool_call.get("name")
+                arguments = normalize_arguments(
+                    tool_call.get("arguments", {})
+                )
+            else:
+                print(
+                    "[DevPilot warning] Unsupported tool-call format.",
+                    flush=True,
+                )
+                continue
+
+            print(
+                f"\n[DevPilot -> Tool: {tool_name}]",
+                flush=True,
+            )
+            print(
+                f"[Arguments: {arguments}]",
+                flush=True,
+            )
+
+            # Validate arguments
+            if not isinstance(arguments, dict):
+                request_messages.append({
+                    "role": "tool",
+                    "tool_name": tool_name or "unknown",
+                    "content": (
+                        f"Invalid arguments for tool '{tool_name}': "
+                        "expected a JSON object."
+                    ),
+                })
+                continue
+
+            # Create a stable signature for duplicate detection
+            call_signature = (
+                tool_name,
+                json.dumps(
+                    arguments,
+                    sort_keys=True,
+                    default=str,
+                ),
+            )
+
+            
+            
+            if call_signature in previous_tool_calls:
+                print(
+                    f"[DevPilot warning] Repeated tool call detected: "
+                    f"{tool_name}. Stopping duplicate execution.",
+                    flush=True,
+                )
+
+                # Unknown tools should stop immediately.
+                if (
+                    tool_name not in AVAILABLE_TOOLS
+                    and tool_name not in mcp_tool_names
+                ):
+                    return (
+                        "DevPilot reached the maximum number of tool rounds. "
+                        "A repeated tool call was detected, so execution was "
+                        "stopped to prevent an endless loop."
+                    )
+                
+                # ----------------------------------------------------
+                # Duplicate call detected: force a final response
+                # ----------------------------------------------------
+                print(
+                    f"[DevPilot warning] Repeated tool call detected: "
+                    f"{tool_name}. Switching to final-answer mode.",
+                    flush=True,
+                )
+
+                # Complete the tool-call conversation without executing
+                # the same operation again.
+                request_messages.append({
+                    "role": "tool",
+                    "tool_name": tool_name or "unknown",
+                    "content": (
+                        "This exact tool call was already executed. "
+                        "Do not call any tools again. Use the existing "
+                        "tool results in the conversation to answer "
+                        "the user's original question."
+                    ),
+                })
+
+                repeated_call_detected = True
+                force_final_answer = True
+                break
+
+
+            # Record the signature only after the duplicate check
+            previous_tool_calls.add(call_signature)
+
+            tool_start = time.perf_counter()
+            # -----------------------------------------------
+            # Execute MCP or built-in tool
+            # -----------------------------------------------
             if tool_name in mcp_tool_names:
                 try:
                     result = execute_mcp_tool(
@@ -1214,44 +2250,96 @@ def run_agent(messages):
                         f"'{tool_name}': {error}"
                     )
             else:
-                function_to_call = AVAILABLE_TOOLS.get(
-                    tool_name
-                )
+                function_to_call = AVAILABLE_TOOLS.get(tool_name)
 
                 if function_to_call is None:
                     result = (
-                        f"Unknown tool requested: "
-                        f"{tool_name}"
+                        f"Unknown tool requested: {tool_name}"
                     )
                 else:
                     try:
+                        normalized_arguments = {
+                            key: (
+                                value["value"]
+                                if isinstance(value, dict)
+                                and "value" in value
+                                else value
+                            )
+                            for key, value in arguments.items()
+                        }
+
+                        
+                        tool_function_start = time.perf_counter()
+
                         result = function_to_call(
-                            **arguments
+                            **normalized_arguments
                         )
+
+                        print(
+                            f"[DevPilot timing] Function {tool_name}: "
+                            f"{time.perf_counter() - tool_function_start:.3f}s",
+                            flush=True,
+                        )
+
+
                     except TypeError as error:
                         result = (
-                            f"Invalid arguments for "
-                            f"tool '{tool_name}': "
-                            f"{error}"
+                            f"Invalid arguments for tool "
+                            f"'{tool_name}': {error}"
                         )
                     except Exception as error:
                         result = (
-                            f"Tool execution error: "
-                            f"{error}"
+                            f"Tool execution error: {error}"
                         )
-
-            print("[Tool completed]")
-
-            # ------------------------------------------------
-            # Send result back to Qwen
-            # ------------------------------------------------
-            request_messages.append(
-                {
-                    "role": "tool",
-                    "tool_name": tool_name,
-                    "content": str(result),
-                }
+            print(
+            f"[DevPilot timing] Tool {tool_name}: "
+            f"{time.perf_counter() - tool_start:.3f}s",
+            flush=True,
             )
+            # -----------------------------------------------
+            # Append the tool result for the next model turn
+            # -----------------------------------------------
+            print(
+                "[DevPilot debug] Tool result:",
+                str(result)[:1500],
+                flush=True,
+            )
+
+            request_messages.append({
+                "role": "tool",
+                "tool_name": tool_name or "unknown",
+                "content": str(result),
+            })
+
+        # ----------------------------------------------------
+        # Duplicate detected: generate the final answer directly.
+        # Do not execute another tool or enter another loop iteration.
+        # ----------------------------------------------------
+        if repeated_call_detected:
+            print(
+                "[DevPilot] Generating final answer after duplicate detection.",
+                flush=True,
+            )
+
+            return generate_final_answer(
+                "A repeated tool call was detected. "
+                "The duplicate execution was blocked. "
+                "Use the previous tool results to answer the original question."
+            )
+
+
+def _gemini_failure_response(tool_executed):
+    """Return a safe error response if Gemini already executed a tool."""
+    if not tool_executed:
+        return None
+
+    return (
+        "Gemini encountered an error after executing a tool. "
+        "Automatic Ollama fallback was blocked to prevent "
+        "duplicate operations. Please review the tool results "
+        "and retry if necessary."
+    )
+
 # ============================================================
 # MAIN APPLICATION
 # ============================================================
@@ -1277,7 +2365,7 @@ def main():
     print("Multi-agent architecture: enabled")
     print("Specialists: Code Analyst, Debug, Research, Review")
     print(
-        f"Project: {PROJECT_ROOT}"
+        f"Project: {_project_root()}"
     )
     print()
     print(

@@ -2,6 +2,7 @@
 from pathlib import Path
 
 from mcp.server import MCPServer
+import os
 
 # Resolve the DevPilot project root from this file's location.
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -16,6 +17,7 @@ IGNORED_DIRS = {
     "node_modules",
     "dist",
     "build",
+    "target",
 }
 
 mcp = MCPServer(
@@ -27,31 +29,53 @@ mcp = MCPServer(
 )
 
 
+
 @mcp.tool()
 def list_project_files() -> list[str]:
     """List source and test files in the DevPilot project."""
     files: list[str] = []
 
-    for path in PROJECT_ROOT.rglob("*"):
-        if not path.is_file():
-            continue
+    for root, dirs, filenames in os.walk(
+        PROJECT_ROOT,
+        topdown=True,
+        followlinks=False,
+    ):
+        # Prune ignored directories BEFORE os.walk descends into them.
+        dirs[:] = sorted(
+            dirname
+            for dirname in dirs
+            if dirname not in IGNORED_DIRS
+            and not (Path(root) / dirname).is_symlink()
+        )
 
-        relative_path = path.relative_to(PROJECT_ROOT)
+        for filename in sorted(filenames):
+            if filename.startswith(".env"):
+                continue
 
-        # Exclude files located inside ignored directories.
-        if any(part in IGNORED_DIRS for part in relative_path.parts):
-            continue
-        if path.name.startswith(".env"):
-            continue
+            if filename.endswith((
+                ".devpilot.bak",
+                ".bak",
+                ".backup",
+                ".openai-backup",
+                "~",
+            )):
+                continue
 
-        if path.name.endswith(".devpilot.bak"):
-           continue
+            file_path = Path(root) / filename
 
-        files.append(relative_path.as_posix())
+            # Do not include symbolic links.
+            if file_path.is_symlink():
+                continue
 
-        # Bound the output so the tool cannot return an enormous listing.
-        if len(files) >= 200:
-            break
+            relative_path = file_path.relative_to(
+                PROJECT_ROOT
+            ).as_posix()
+
+            files.append(relative_path)
+
+            # Bound the output.
+            if len(files) >= 200:
+                return sorted(files)
 
     return sorted(files)
 

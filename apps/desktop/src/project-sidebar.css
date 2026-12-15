@@ -1,0 +1,41 @@
+/* Project picker additions — append to App.css */
+.zen-project-picker { position: relative; }
+.zen-project-options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 10px;
+  padding: 6px;
+  border: 1px solid #e5ebf5;
+  border-radius: 10px;
+  background: #fff;
+  max-height: 190px;
+  overflow-y: auto;
+}
+.zen-project-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #52627b;
+  text-align: left;
+  font-size: 11px;
+  cursor: pointer;
+}
+.zen-project-option:hover,
+.zen-project-option.active { background: #eff6ff; color: #3167e8; }
+.zen-project-option span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zen-project-error, .zen-project-notice {
+  margin: 7px 2px;
+  font-size: 10px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.zen-project-error { color: #b42318; }
+.zen-project-notice { color: #168566; }
+.zen-project-empty { padding: 8px; color: #8290a8; font-size: 10px; }
+.zen-file-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
