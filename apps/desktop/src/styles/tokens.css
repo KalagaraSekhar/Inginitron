@@ -1,0 +1,116 @@
+/* Design tokens. Every colour, size and shadow in the app comes from here. */
+:root {
+  --font-ui: "Red Hat Text Variable", "Segoe UI", system-ui, sans-serif;
+  --font-code: "Red Hat Mono Variable", "Cascadia Code", ui-monospace, monospace;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.875rem;
+  --text-lg: 1rem;
+  --text-xl: 1.1875rem;
+  --text-2xl: 1.5rem;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+
+  --control: 34px;
+  --control-sm: 28px;
+  --topbar: 52px;
+  --sidebar: 236px;
+  --sidebar-collapsed: 60px;
+  --ease: 140ms ease-out;
+}
+
+:root, [data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #101626;
+  --chrome: #0b101d;
+  --surface: #161e31;
+  --surface-2: #1d273d;
+  --surface-3: #27334d;
+  --line: #26314a;
+  --line-strong: #3a4868;
+  --text: #e7ecf7;
+  --text-2: #a9b4ce;
+  --text-3: #8b98b7;
+
+  --understand: #62a4ff;
+  --engineer: #8d8fff;
+  --validate: #bb92ff;
+  --accent: #585ce5;
+  --accent-hover: #6165ea;
+  --on-accent: #ffffff;
+  --link: #9aa9ff;
+  --focus: #a5b0ff;
+  --selected: #222b4d;
+
+  --success: #55c795;
+  --warning: #e6b660;
+  --danger: #f58592;
+  --danger-solid: #b93a4c;
+  --success-bg: #14302c;
+  --warning-bg: #322b20;
+  --danger-bg: #37202d;
+  --diff-add: #143330;
+  --diff-remove: #3b212f;
+
+  --tok-comment: #8b98b7;
+  --tok-string: #7fd3ad;
+  --tok-keyword: #b5a0ff;
+  --tok-number: #ecb873;
+  --tok-call: #84b8ff;
+
+  --shadow-pop: 0 12px 32px rgb(3 6 16 / 55%), 0 2px 6px rgb(3 6 16 / 40%);
+  --scrim: rgb(5 8 18 / 62%);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --canvas: #f6f8fc;
+  --chrome: #e9edf6;
+  --surface: #ffffff;
+  --surface-2: #eef2f9;
+  --surface-3: #dfe6f2;
+  --line: #d5ddeb;
+  --line-strong: #a9b5cb;
+  --text: #17203a;
+  --text-2: #465371;
+  --text-3: #566380;
+
+  --understand: #1f66cc;
+  --engineer: #4c4fd0;
+  --validate: #7e49cc;
+  --accent: #4c4fd0;
+  --accent-hover: #3d40b8;
+  --link: #3f43c4;
+  --focus: #4c4fd0;
+  --selected: #e0e4fb;
+
+  --success: #13704b;
+  --warning: #85560a;
+  --danger: #b02a3e;
+  --danger-solid: #b02a3e;
+  --success-bg: #e0f3ea;
+  --warning-bg: #faefd8;
+  --danger-bg: #fbe6e9;
+  --diff-add: #dcf3e6;
+  --diff-remove: #fbe1e5;
+
+  --tok-comment: #566380;
+  --tok-string: #13704b;
+  --tok-keyword: #7239bd;
+  --tok-number: #8f5205;
+  --tok-call: #1f5fbd;
+
+  --shadow-pop: 0 12px 32px rgb(28 40 74 / 18%), 0 2px 6px rgb(28 40 74 / 10%);
+  --scrim: rgb(28 40 74 / 40%);
+}

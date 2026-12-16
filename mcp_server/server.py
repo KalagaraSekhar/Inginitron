@@ -30,6 +30,7 @@ mcp = MCPServer(
 
 
 
+
 @mcp.tool()
 def list_project_files() -> list[str]:
     """List source and test files in the DevPilot project."""
@@ -40,7 +41,7 @@ def list_project_files() -> list[str]:
         topdown=True,
         followlinks=False,
     ):
-        # Prune ignored directories BEFORE os.walk descends into them.
+        # Prune ignored directories before descending.
         dirs[:] = sorted(
             dirname
             for dirname in dirs
@@ -63,7 +64,7 @@ def list_project_files() -> list[str]:
 
             file_path = Path(root) / filename
 
-            # Do not include symbolic links.
+            # Never include symbolic links.
             if file_path.is_symlink():
                 continue
 
@@ -72,10 +73,6 @@ def list_project_files() -> list[str]:
             ).as_posix()
 
             files.append(relative_path)
-
-            # Bound the output.
-            if len(files) >= 200:
-                return sorted(files)
 
     return sorted(files)
 

@@ -1,75 +1,57 @@
-# React + TypeScript + Vite
+# INGINITRON desktop
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The INGINITRON frontend: React 19, TypeScript and Vite, packaged for desktop with Tauri 2.
 
-Currently, two official plugins are available:
+## Run it
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Needs Node 22.18 or newer. Start the backend from the repository root first, on port 8765:
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+python -m uvicorn app.desktop_api:app --host 127.0.0.1 --port 8765
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Then, from `apps/desktop`:
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+```bash
+npm ci
+npm run dev        # http://127.0.0.1:5173
+```
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+Open the `127.0.0.1` address, not `localhost`. The API sets a SameSite=strict refresh cookie,
+and the browser treats `localhost` and `127.0.0.1` as different sites, so on `localhost` every
+reload signs you out. To use another API address, set `VITE_API_BASE_URL`.
+
+| Command | Does |
+| --- | --- |
+| `npm run build` | Type-checks and builds to `dist/` |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | TypeScript only |
+| `npm test` | Unit tests for parsers, diffs, graph layout and message composition |
+| `npx tauri dev` | Desktop window (needs Rust) |
+
+## Layout
 
 ```
+src/
+  api/        One module per backend router
+  auth.ts     Session, token refresh, shared Axios client
+  projectApi.ts  Projects, folder import, file listing
+  lib/        Pure helpers: report parsers, diff, graph, Markdown, router
+  state/      WorkspaceProvider and the hooks it combines
+  ui/         Reusable components
+  shell/      Sidebar, top bar, command palette, page frame
+  features/   One folder per screen
+  styles/     tokens.css holds every colour, size and shadow
+```
+
+## Rules worth keeping
+
+- **Analyses go through chat.** The dependency, impact, quality, security and test tools have no
+  REST endpoint. `lib/analyses.ts` asks the agent to run one in its own conversation, and
+  `lib/reports.ts` parses the report lines in the reply. If the backend changes a report format,
+  update the parser and its test. The full reply always stays visible.
+- **Say how sure we are.** `EvidenceMark` separates an AI response, static analysis and a result
+  the server verified. Only the patch approval endpoint returns verified test results.
+- **Agent routing is a prediction.** `lib/agents.ts` copies the phrases in `app/agents`; the API
+  doesn't report the real assignment.
+- **Patches are applied only from the confirmation dialog** in `features/patches/PatchReview.tsx`.

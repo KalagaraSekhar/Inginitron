@@ -1,6 +1,6 @@
 import axios, { type InternalAxiosRequestConfig } from "axios";
 
-const API_BASE_URL = (
+export const API_BASE_URL = (
   (import.meta as ImportMeta & { env?: Record<string, string> }).env?.VITE_API_BASE_URL
   || "http://127.0.0.1:8765"
 ).replace(/\/$/, "");
@@ -17,6 +17,13 @@ let accessToken: string | null = null;
 let refreshInFlight: Promise<string> | null = null;
 
 export const authApi = axios.create({ baseURL: API_BASE_URL, withCredentials: true });
+
+let onSessionExpired: (() => void) | null = null;
+
+/** Called once the refresh cookie is rejected, so the app can return to sign-in. */
+export function setSessionExpiredHandler(handler: (() => void) | null) {
+  onSessionExpired = handler;
+}
 
 function setAccessToken(token: string | null) {
   accessToken = token;
@@ -53,7 +60,11 @@ authApi.interceptors.response.use(
       original.headers.Authorization = `Bearer ${token}`;
       return authApi(original);
     } catch (refreshError) {
-      setAccessToken(null);
+      // A network failure is not proof that the session ended; only a 401 is.
+      if (axios.isAxiosError(refreshError) && refreshError.response?.status === 401) {
+        setAccessToken(null);
+        onSessionExpired?.();
+      }
       return Promise.reject(refreshError);
     }
   },
@@ -87,5 +98,14 @@ export async function signOut(): Promise<void> {
     await axios.post(`${API_BASE_URL}/api/auth/logout`, {}, { withCredentials: true });
   } finally {
     setAccessToken(null);
+  }
+}
+
+export async function checkHealth(signal?: AbortSignal): Promise<boolean> {
+  try {
+    const { data } = await axios.get<{ status?: string }>(`${API_BASE_URL}/health`, { timeout: 8000, signal });
+    return data?.status === "ok";
+  } catch {
+    return false;
   }
 }

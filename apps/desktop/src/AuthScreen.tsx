@@ -1,56 +1,75 @@
 import { useState, type FormEvent } from "react";
-import axios from "axios";
-import { ShieldCheck, Sparkles } from "lucide-react";
-import "./AuthScreen.css";
+import { errorMessage } from "./api/errors";
 import type { AuthUser } from "./auth";
+import { Button, Field, Input, Tabs } from "./ui/controls";
+import { Notice } from "./ui/feedback";
+import { Brand, Mark } from "./ui/Mark";
 
 type Props = {
+  notice: string;
   onLogin: (email: string, password: string) => Promise<AuthUser>;
   onRegister: (email: string, password: string) => Promise<AuthUser>;
 };
+type Mode = "login" | "register";
 
-export function AuthScreen({ onLogin, onRegister }: Props) {
-  const [mode, setMode] = useState<"login" | "register">("login");
+const LOOP = [
+  { phase: "understand", title: "Understand", text: "Ask questions about a repository and get answers that cite its files." },
+  { phase: "engineer", title: "Engineer", text: "Give specialist agents a task and read the changes they propose." },
+  { phase: "validate", title: "Validate", text: "Approve a patch yourself. It is tested in a sandbox and rolled back if tests fail." },
+];
+
+export function AuthScreen({ notice, onLogin, onRegister }: Props) {
+  const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const registering = mode === "register";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true); setError(""); setSuccess("");
+    setBusy(true);
+    setError("");
     try {
-      if (mode === "register") await onRegister(email.trim().toLowerCase(), password);
-      else await onLogin(email.trim().toLowerCase(), password);
-    } catch (err) {
-      const message = axios.isAxiosError(err)
-        ? String(err.response?.data?.detail ?? "Authentication failed. Please try again.")
-        : err instanceof Error ? err.message : "Authentication failed.";
-      setError(message);
-    } finally { setBusy(false); }
+      await (registering ? onRegister : onLogin)(email.trim().toLowerCase(), password);
+    } catch (caught) {
+      setError(errorMessage(caught, registering ? "The account could not be created." : "Sign-in failed."));
+      setBusy(false);
+    }
   }
 
   return (
-    <main className="dp-auth-shell">
-      <section className="dp-auth-card">
-        <div className="dp-auth-brand"><span><Sparkles size={22} /></span><div><strong>DevPilot</strong><small>THE AI ENGINEERING WORKFORCE</small></div></div>
-        <div className="dp-auth-eyebrow"><ShieldCheck size={14} /> SECURE DEVELOPER ACCESS</div>
-        <h1>{mode === "login" ? "Welcome back." : "Create your workspace."}</h1>
-        <p className="dp-auth-subtitle">{mode === "login" ? "Sign in to continue building with your AI engineering partner." : "Create your DevPilot account to get started."}</p>
-        <div className="dp-auth-tabs"><button type="button" className={mode === "login" ? "active" : ""} onClick={() => { setMode("login"); setError(""); }}>Sign in</button><button type="button" className={mode === "register" ? "active" : ""} onClick={() => { setMode("register"); setError(""); }}>Create account</button></div>
-        <form onSubmit={submit}>
-          <label htmlFor="dp-auth-email">Email address</label>
-          <input id="dp-auth-email" type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" />
-          <label htmlFor="dp-auth-password">Password</label>
-          <input id="dp-auth-password" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={mode === "register" ? 12 : 1} maxLength={128} value={password} onChange={e => setPassword(e.target.value)} placeholder={mode === "register" ? "At least 12 characters" : "Enter your password"} />
-          {error && <p className="dp-auth-error" role="alert">{error}</p>}
-          {success && <p className="dp-auth-success" role="status">{success}</p>}
-          <button className="dp-auth-submit" type="submit" disabled={busy}>{busy ? "Please wait…" : mode === "login" ? "Sign in to DevPilot" : "Create account"}</button>
+    <div className="auth">
+      <main className="auth-form">
+        <Brand />
+        <div>
+          <h1>{registering ? "Create your account" : "Sign in"}</h1>
+          <p className="muted">Intelligent Engineering. Autonomous Innovation.</p>
+        </div>
+        <Tabs label="Account" value={mode} onChange={(next) => { setMode(next); setError(""); }}
+          items={[{ id: "login", label: "Sign in" }, { id: "register", label: "Create account" }]} />
+        {notice && !error && <Notice>{notice}</Notice>}
+        <form onSubmit={(event) => void submit(event)}>
+          <Field label="Email address">{(ids) => <Input {...ids} type="email" autoComplete="email" required autoFocus value={email} onChange={(event) => setEmail(event.target.value)} />}</Field>
+          <Field label="Password" hint={registering ? "Use 12 to 128 characters." : undefined}>
+            {(ids) => (
+              <div className="input-group">
+                <Input {...ids} type={visible ? "text" : "password"} autoComplete={registering ? "new-password" : "current-password"} required
+                  minLength={registering ? 12 : 1} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} />
+                <button type="button" onClick={() => setVisible((value) => !value)} aria-pressed={visible}>{visible ? "Hide" : "Show"}</button>
+              </div>
+            )}
+          </Field>
+          {error && <Notice tone="danger">{error}</Notice>}
+          <Button type="submit" variant="primary" busy={busy}>{registering ? "Create account" : "Sign in"}</Button>
         </form>
-        <div className="dp-auth-foot"><ShieldCheck size={14} /> Your session is protected. Refresh credentials are stored in an HttpOnly cookie.</div>
-      </section>
-      <div className="dp-auth-caption">ENGINEERING, WITH YOU IN CONTROL.</div>
-    </main>
+        <p className="auth-foot">Your session is kept in a cookie that scripts on this page cannot read.</p>
+      </main>
+      <aside className="auth-story">
+        <Mark size={220} />
+        <ol>{LOOP.map((step) => <li key={step.phase} className={`phase-${step.phase}`}><strong>{step.title}</strong><p>{step.text}</p></li>)}</ol>
+      </aside>
+    </div>
   );
 }

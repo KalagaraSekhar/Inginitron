@@ -66,17 +66,30 @@ export async function listProjects(): Promise<ProjectRecord[]> {
   return Array.isArray(items) ? items : [];
 }
 
-export async function createProject(name: string): Promise<ProjectRecord> {
+export async function createProject(name: string, description?: string): Promise<ProjectRecord> {
   const response = await authApi.post("/api/projects", {
     name: name.trim(),
-    description: "Imported from the DevPilot workspace.",
+    description: description?.trim() || null,
   });
   return response.data?.project ?? response.data;
 }
 
+export async function renameProject(projectId: string, name: string): Promise<ProjectRecord> {
+  const response = await authApi.patch<ProjectRecord>(`/api/projects/${projectId}`, { name: name.trim() });
+  return response.data;
+}
+
+/** The API archives the project; it does not erase its files. */
+export async function archiveProject(projectId: string): Promise<void> {
+  await authApi.delete(`/api/projects/${projectId}`);
+}
+
+export type ImportProgress = { stage: "reading" | "compressing" | "uploading"; percent: number | null };
+
 export async function importProjectFolder(
   projectId: string,
   selectedFiles: FileList | File[],
+  onProgress?: (progress: ImportProgress) => void,
 ): Promise<{ uploaded: number; skipped: number; archiveBytes: number }> {
   const incoming = Array.from(selectedFiles);
   if (!incoming.length) throw new Error("The selected folder contains no files.");
@@ -92,7 +105,12 @@ export async function importProjectFolder(
   ).replace(/\\/g, "/");
   const selectedRoot = firstRelative.includes("/") ? firstRelative.split("/")[0] : "";
 
+  let processed = 0;
   for (const file of incoming) {
+    processed++;
+    if (processed % 25 === 1) {
+      onProgress?.({ stage: "reading", percent: Math.round((processed / incoming.length) * 100) });
+    }
     const browserPath = (
       (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name
     ).replace(/\\/g, "/").replace(/^\/+/, "");
@@ -132,6 +150,7 @@ export async function importProjectFolder(
     throw new Error("No importable files remained after excluding generated and sensitive files.");
   }
 
+  onProgress?.({ stage: "compressing", percent: null });
   const zipped = await makeZip(archiveFiles);
   if (zipped.byteLength > MAX_ARCHIVE_BYTES) {
     throw new Error("Compressed project archive exceeds the 50 MB upload limit.");
@@ -148,6 +167,10 @@ export async function importProjectFolder(
 
   await authApi.post(`/api/projects/${projectId}/import`, form, {
     timeout: 10 * 60 * 1000,
+    onUploadProgress: (event) => onProgress?.({
+      stage: "uploading",
+      percent: event.total ? Math.round((event.loaded / event.total) * 100) : null,
+    }),
   });
 
   return {
@@ -157,8 +180,10 @@ export async function importProjectFolder(
   };
 }
 
-export async function getProjectTree(projectId: string): Promise<ProjectTreeEntry[]> {
+export type ProjectTree = { items: ProjectTreeEntry[]; truncated: boolean };
+
+export async function getProjectTree(projectId: string): Promise<ProjectTree> {
   const response = await authApi.get(`/api/projects/${projectId}/files`);
   const data = response.data;
-  return Array.isArray(data?.items) ? data.items : [];
+  return { items: Array.isArray(data?.items) ? data.items : [], truncated: data?.truncated === true };
 }
