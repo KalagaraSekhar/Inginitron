@@ -1,11 +1,11 @@
-import { BookMarked, FolderKanban, GitPullRequest, MessageSquare, ScanSearch, type LucideIcon } from "lucide-react";
+import { BookMarked, FlaskConical, FolderKanban, GitPullRequest, MessageSquare, ScanSearch, type LucideIcon } from "lucide-react";
 import type { ActivityEvent } from "../../lib/activity";
 import { fullTime, relativeTime } from "../../lib/format";
 import type { Page } from "../../lib/router";
 import { href } from "../../lib/router";
 
 const ICONS: Record<ActivityEvent["kind"], LucideIcon> = {
-  project: FolderKanban, chat: MessageSquare, analysis: ScanSearch, memory: BookMarked, patch: GitPullRequest,
+  project: FolderKanban, chat: MessageSquare, analysis: ScanSearch, memory: BookMarked, patch: GitPullRequest, test: FlaskConical,
 };
 
 export function ActivityFeed({ events }: { events: ActivityEvent[] }) {

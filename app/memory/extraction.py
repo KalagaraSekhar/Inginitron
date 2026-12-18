@@ -33,6 +33,11 @@ _SECRET_PATTERNS = (
         r"\b(?:api[_-]?key|secret|password|passwd|access[_-]?token|refresh[_-]?token)"
         r"\s*[:=]\s*['\"]?[^\s'\";,]{8,}", re.I
     ),
+    re.compile(
+    r"\b(?:database\s+)?(?:password|passwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token)"
+    r"\s+(?:is|equals)\s+['\"]?[^\s'\";,]{4,}",
+    re.I,
+    ),
 )
 
 

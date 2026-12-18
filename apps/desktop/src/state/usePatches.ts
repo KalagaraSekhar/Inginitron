@@ -2,8 +2,8 @@ import axios from "axios";
 import { useEffect, useState } from "react";
 import { approvePatch, cancelPatch, proposePatch } from "../api/patches";
 import { errorMessage, serverResponded } from "../api/errors";
-import { classifyApproval, type PatchOutcome } from "../lib/reports";
-import { parseRoute } from "../lib/router";
+import { classifyApproval, type PatchOutcome } from "../lib/patchOutcome";
+import { currentPage } from "../lib/router";
 import { readStored, writeStored } from "../lib/storage";
 import type { Patch, PatchLogEntry, ToastTone } from "./workspace";
 
@@ -17,7 +17,7 @@ const OUTCOME_TOASTS: Record<PatchOutcome, [ToastTone, string]> = {
   unknown: ["error", "has an unknown outcome. Check the file before trying again."],
 };
 
-export function usePatches(userId: string, projectId: string | null, notify: (tone: ToastTone, text: string) => void) {
+export function usePatches(userId: string, projectId: string | null, notify: (tone: ToastTone, text: string) => void, onApplied: () => void) {
   const logKey = `inginitron-patch-log:${userId}`;
   const [patches, setPatches] = useState<Patch[]>([]);
   const [patchLog, setPatchLog] = useState<PatchLogEntry[]>(() => {
@@ -91,8 +91,9 @@ export function usePatches(userId: string, projectId: string | null, notify: (to
       outcome = classifyApproval(message, false, serverResponded(error), axios.isAxiosError(error) ? error.response?.status : undefined);
     }
     resolve(patch, outcome, message);
+    if (outcome === "applied" || outcome === "unknown") onApplied();
     // Patch review already shows the full outcome.
-    if (parseRoute(window.location.hash).page !== "patches") {
+    if (currentPage() !== "patches") {
       const [tone, text] = OUTCOME_TOASTS[outcome];
       notify(tone, `Patch for ${patch.filePath} ${text}`);
     }

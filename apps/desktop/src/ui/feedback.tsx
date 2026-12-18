@@ -17,7 +17,7 @@ export type Evidence = "agent" | "static" | "verified" | "record";
 
 const EVIDENCE: Record<Evidence, { label: string; detail: string }> = {
   agent: { label: "AI response, not verified", detail: "Written by the model. Check it against the source before acting on it." },
-  static: { label: "Static analysis, relayed by the agent", detail: "Read from source text without running it. The agent repeated the tool's output, so compare it with the full reply." },
+  static: { label: "Static analysis", detail: "Read from source text without running it." },
   verified: { label: "Verified by sandbox tests", detail: "The server ran the test suite and returned this result directly." },
   record: { label: "Saved record", detail: "Read directly from the INGINITRON API." },
 };

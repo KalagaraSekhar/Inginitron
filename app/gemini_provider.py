@@ -340,42 +340,79 @@ def run_gemini_agent(
         client.close()
 
 
+
+
 def generate_gemini_patch(original: str, issue: str) -> str:
-    """Generate a complete replacement source file using Gemini."""
+    """Generate a structured, targeted patch using Gemini with bounded retries."""
+    import random
+    import time
+
     load_dotenv(override=True)
 
     api_key = os.getenv("GEMINI_API_KEY")
     model = os.getenv("GEMINI_MODEL")
 
     if not api_key:
-        raise RuntimeError("GEMINI_API_KEY is missing from the backend .env file.")
+        raise RuntimeError(
+            "GEMINI_API_KEY is missing from the backend .env file."
+        )
 
     if not model:
-        raise RuntimeError("GEMINI_MODEL is missing from the backend .env file.")
+        raise RuntimeError(
+            "GEMINI_MODEL is missing from the backend .env file."
+        )
+
+    from app.patch_proposals import _structured_patch_prompt
 
     client = genai.Client(api_key=api_key)
 
+    retryable_statuses = {429, 500, 502, 503, 504}
+    max_attempts = 4
+
     try:
-        response = client.models.generate_content(
-            model=model,
-            contents=(
-                f"Reported issue:\n{issue}\n\n"
-                f"Original source file:\n{original}\n\n"
-                "Return the COMPLETE corrected source file only. "
-                "Do not return a diff, Markdown fences, or explanations. "
-                "Fix only the reported issue and preserve unrelated behavior. "
-                "If the source is already correct, return it unchanged."
-            ),
-            config=types.GenerateContentConfig(
-                temperature=0,
-                max_output_tokens=8000,
-            ),
-        )
+        for attempt in range(1, max_attempts + 1):
+            try:
+                response = client.models.generate_content(
+                    model=model,
+                    contents=_structured_patch_prompt(original, issue),
+                    config=types.GenerateContentConfig(
+                        temperature=0,
+                        max_output_tokens=8000,
+                        response_mime_type="application/json",
+                    ),
+                )
 
-        if not response.text or not response.text.strip():
-            raise RuntimeError("Gemini returned an empty patch proposal.")
+                if not response.text or not response.text.strip():
+                    raise RuntimeError(
+                        "Gemini returned an empty patch proposal."
+                    )
 
-        return response.text.strip()
+                return response.text.strip()
+
+            except Exception as exc:
+                status = (
+                    getattr(exc, "code", None)
+                    or getattr(exc, "status_code", None)
+                )
+
+                if status not in retryable_statuses:
+                    raise
+
+                if attempt == max_attempts:
+                    raise
+
+                delay = (2 ** (attempt - 1)) + random.uniform(0, 0.5)
+
+                print(
+                    f"Gemini temporary API error ({status}). "
+                    f"Retrying in {delay:.2f}s "
+                    f"(attempt {attempt}/{max_attempts})..."
+                )
+
+                time.sleep(delay)
+
+        raise RuntimeError("Gemini patch generation exhausted all retries.")
 
     finally:
         client.close()
+

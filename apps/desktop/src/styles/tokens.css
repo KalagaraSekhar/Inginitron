@@ -1,5 +1,6 @@
 /* Design tokens. Every colour, size and shadow in the app comes from here. */
 :root {
+  --font-display: "Red Hat Display Variable", "Red Hat Text Variable", "Segoe UI", sans-serif;
   --font-ui: "Red Hat Text Variable", "Segoe UI", system-ui, sans-serif;
   --font-code: "Red Hat Mono Variable", "Cascadia Code", ui-monospace, monospace;
 
@@ -25,33 +26,36 @@
   --control: 34px;
   --control-sm: 28px;
   --topbar: 52px;
-  --sidebar: 236px;
+  --sidebar: 232px;
   --sidebar-collapsed: 60px;
   --ease: 140ms ease-out;
 }
 
 :root, [data-theme="dark"] {
   color-scheme: dark;
-  --canvas: #101626;
-  --chrome: #0b101d;
-  --surface: #161e31;
-  --surface-2: #1d273d;
-  --surface-3: #27334d;
-  --line: #26314a;
-  --line-strong: #3a4868;
+  --canvas: #0b1122;
+  --chrome: #080d1a;
+  --surface: #121a2e;
+  --surface-2: #19233b;
+  --surface-3: #23304e;
+  --line: #202b45;
+  --line-strong: #364565;
   --text: #e7ecf7;
   --text-2: #a9b4ce;
   --text-3: #8b98b7;
 
-  --understand: #62a4ff;
-  --engineer: #8d8fff;
-  --validate: #bb92ff;
-  --accent: #585ce5;
-  --accent-hover: #6165ea;
+  --brand-blue: #3f8cff;
+  --brand-violet: #8f5bff;
+  --understand: #5aa2ff;
+  --engineer: #8793ff;
+  --validate: #b58cff;
+  --accent: #2568e8;
+  --accent-hover: #2b6ae6;
   --on-accent: #ffffff;
-  --link: #9aa9ff;
-  --focus: #a5b0ff;
-  --selected: #222b4d;
+  --link: #86b4ff;
+  --focus: #8fbaff;
+  --selected: #1a2a4f;
+  --bubble: #1c3468;
 
   --success: #55c795;
   --warning: #e6b660;
@@ -62,6 +66,19 @@
   --danger-bg: #37202d;
   --diff-add: #143330;
   --diff-remove: #3b212f;
+
+  /* Kinds of file. White text reads on each, in both themes. */
+  --kind-app: #2f6fdb;
+  --kind-ui: #b35a12;
+  --kind-tests: #148055;
+  --kind-data: #8a54dc;
+  --kind-config: #c13c82;
+  --kind-docs: #5b6884;
+  --kind-other: #4a5672;
+  /* One measurement, low to high. */
+  --step-0: #1b2f57; --step-1: #1f4585; --step-2: #245db5; --step-3: #5c9bf2; --step-4: #b3d1ff;
+  --step-ink-low: #ffffff;
+  --step-ink-high: #071022;
 
   --tok-comment: #8b98b7;
   --tok-string: #7fd3ad;
@@ -86,14 +103,17 @@
   --text-2: #465371;
   --text-3: #566380;
 
+  --brand-blue: #1f66e0;
+  --brand-violet: #6d3be0;
   --understand: #1f66cc;
   --engineer: #4c4fd0;
   --validate: #7e49cc;
-  --accent: #4c4fd0;
-  --accent-hover: #3d40b8;
-  --link: #3f43c4;
-  --focus: #4c4fd0;
-  --selected: #e0e4fb;
+  --accent: #1f5fd6;
+  --accent-hover: #194fb5;
+  --link: #1b58c4;
+  --focus: #1f5fd6;
+  --selected: #dde8fc;
+  --bubble: #dbe7fd;
 
   --success: #13704b;
   --warning: #85560a;
@@ -104,6 +124,10 @@
   --danger-bg: #fbe6e9;
   --diff-add: #dcf3e6;
   --diff-remove: #fbe1e5;
+
+  --step-0: #dbe7fb; --step-1: #adc8f5; --step-2: #7fabee; --step-3: #2a66d0; --step-4: #143a85;
+  --step-ink-low: #101a33;
+  --step-ink-high: #ffffff;
 
   --tok-comment: #566380;
   --tok-string: #13704b;

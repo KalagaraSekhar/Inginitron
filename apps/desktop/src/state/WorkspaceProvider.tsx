@@ -1,19 +1,21 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { checkHealth, type AuthUser } from "../auth";
+import { ProjectFilesContext } from "../lib/fileLinks";
 import { readStored, writeStored } from "../lib/storage";
 import { ToastRegion } from "../ui/feedback";
 import { useAgentRuns } from "./useAgentRuns";
+import { useChecks } from "./useChecks";
 import { usePatches } from "./usePatches";
 import { useProjects } from "./useProjects";
-import { applyTheme, loadPreferences, PREFERENCES_KEY } from "./theme";
+import { applyMotion, applyTheme, loadPreferences, PREFERENCES_KEY } from "./theme";
 import { WorkspaceContext, type Draft, type PatchDraft, type Preferences, type Toast, type ToastTone } from "./workspace";
 
 const EMPTY_DRAFT: Draft = { text: "", files: [], attachments: [] };
 const HEALTH_INTERVAL_MS = 30_000;
 
-type Props = { user: AuthUser; onSignOut: () => Promise<void>; children: ReactNode };
+type Props = { user: AuthUser; onUserChange: (user: AuthUser) => void; onSignOut: () => Promise<void>; children: ReactNode };
 
-export function WorkspaceProvider({ user, onSignOut, children }: Props) {
+export function WorkspaceProvider({ user, onUserChange, onSignOut, children }: Props) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const dismissToast = useCallback((id: string) => setToasts((current) => current.filter((toast) => toast.id !== id)), []);
   const notify = useCallback((tone: ToastTone, text: string) => {
@@ -23,7 +25,8 @@ export function WorkspaceProvider({ user, onSignOut, children }: Props) {
   const projectState = useProjects(user.id, notify);
   const projectId = projectState.project?.id ?? null;
   const agentState = useAgentRuns(user.id, projectId, notify);
-  const patchState = usePatches(user.id, projectId, notify);
+  const { clearChecks, ...checkState } = useChecks(user.id, projectId, notify);
+  const patchState = usePatches(user.id, projectId, notify, clearChecks);
 
   // Drafts belong to a project, so switching project never leaks file references.
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
@@ -48,6 +51,7 @@ export function WorkspaceProvider({ user, onSignOut, children }: Props) {
     writeStored(PREFERENCES_KEY, next);
   };
   useEffect(() => applyTheme(preferences.theme), [preferences.theme]);
+  useEffect(() => applyMotion(preferences.motion), [preferences.motion]);
 
   const [online, setOnline] = useState<boolean | null>(null);
   useEffect(() => {
@@ -58,17 +62,25 @@ export function WorkspaceProvider({ user, onSignOut, children }: Props) {
     return () => { controller.abort(); clearInterval(timer); };
   }, []);
 
+  const checkConnection = useCallback(async () => {
+    setOnline(null);
+    setOnline(await checkHealth());
+  }, []);
+
+  const tree = projectState.tree.data;
+  const projectFiles = useMemo(() => new Set(tree?.items.filter((item) => item.kind === "file").map((item) => item.path)), [tree]);
+
   return (
     <WorkspaceContext value={{
-      user, signOut: onSignOut,
-      ...projectState, ...agentState, ...patchState,
+      user, setUser: onUserChange, signOut: onSignOut,
+      ...projectState, ...agentState, ...checkState, ...patchState,
       draft: drafts[draftKey] ?? EMPTY_DRAFT, setDraft,
       patchDraft: patchDrafts[draftKey] ?? { filePath: "", issue: "" },
       setPatchDraft: (draft) => setPatchDrafts((current) => ({ ...current, [draftKey]: draft })),
       instructions: (projectId && allInstructions[projectId]) || "", setInstructions,
-      preferences, setPreference, online, notify,
+      preferences, setPreference, online, checkConnection, notify,
     }}>
-      {children}
+      <ProjectFilesContext value={projectFiles}>{children}</ProjectFilesContext>
       <ToastRegion toasts={toasts} onDismiss={dismissToast} />
     </WorkspaceContext>
   );

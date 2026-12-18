@@ -704,8 +704,9 @@ def test_run_agent_handles_greeting_without_tools(monkeypatch):
         },
     ])
 
-    assert "local AI coding assistant" in answer
-    assert "search and explain code" in answer
+    assert "INGINITRON" in answer
+    assert "intelligent engineering assistant" in answer
+    assert "understand repositories" in answer
 
 
 def test_run_agent_handles_empty_model_response(monkeypatch):

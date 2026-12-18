@@ -15,7 +15,7 @@ from collections import deque
 from typing import Literal
 
 
-DEFAULT_IMAGE = "devpilot-sandbox:py313"
+DEFAULT_IMAGE = "devpilot-sandbox:py313-v2"
 _MAX_OUTPUT_CHARS = 20_000
 _IMAGE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,254}$")
 

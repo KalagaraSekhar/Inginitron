@@ -1,12 +1,11 @@
-import type { DependencyEdge } from "./reports.ts";
-
+type Edge = { source_file: string; target_file: string };
 export type GraphNode = { id: string; layer: number; row: number; imports: number; importedBy: number };
 export type GraphLayout = { nodes: GraphNode[]; links: { source: string; target: string }[]; layers: number; rows: number; hidden: number };
 
 /** Layered left-to-right layout: importers on the left, what they import to the right. */
-export function layoutGraph(edges: DependencyEdge[], limit = 60): GraphLayout {
+export function layoutGraph(edges: Edge[], limit = 60): GraphLayout {
   const unique = new Map<string, { source: string; target: string }>();
-  for (const { source, target } of edges) if (source !== target) unique.set(`${source}\n${target}`, { source, target });
+  for (const { source_file: source, target_file: target } of edges) if (source !== target) unique.set(`${source}\n${target}`, { source, target });
   let links = [...unique.values()];
 
   const degree = new Map<string, number>();

@@ -6,7 +6,7 @@ import { useWorkspace, type Patch } from "../../state/workspace";
 import { CopyButton, DiffView } from "../../ui/code";
 import { Button, Segmented } from "../../ui/controls";
 import { ConfirmDialog, Elapsed, EvidenceMark, Notice, Status } from "../../ui/feedback";
-import { Mark } from "../../ui/Mark";
+import { Mark } from "../../ui/Logo";
 import { PATCH_STATUS } from "./status";
 
 export function PatchReview({ patch }: { patch: Patch }) {
@@ -76,7 +76,7 @@ function Outcome({ patch, backup }: { patch: Patch; backup: string }) {
   );
   switch (patch.status) {
     case "applying":
-      return <div className="analysis-running" role="status"><Mark size={22} active /><div><strong>Applying the patch and running the tests</strong><p><Elapsed since={patch.approvedAt ?? patch.createdAt} /> elapsed. Keep this window open to see the result.</p></div></div>;
+      return <div className="working" role="status"><Mark size={26} motion="busy" /><div><strong>Applying the patch and running the tests</strong><p><Elapsed since={patch.approvedAt ?? patch.createdAt} /> elapsed. Keep this window open to see the result.</p></div></div>;
     case "applied":
       return <Notice tone="success" title={`Applied ${resolved}`}>{facts("Passed", `${backup}, kept beside the file`, "Not needed")}<p>While that backup exists the server refuses another patch to this file. Remove or rename it on the server first.</p></Notice>;
     case "rolled_back": {

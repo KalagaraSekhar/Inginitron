@@ -10,7 +10,7 @@ import { useActivity } from "./useActivity";
 
 type Filter = "all" | ActivityEvent["kind"];
 const FILTERS: { id: Filter; label: string }[] = [
-  { id: "all", label: "All" }, { id: "chat", label: "Conversations" }, { id: "analysis", label: "Analyses" }, { id: "patch", label: "Patches" }, { id: "memory", label: "Memory" },
+  { id: "all", label: "All" }, { id: "chat", label: "Conversations" }, { id: "analysis", label: "AI reports" }, { id: "patch", label: "Patches" }, { id: "test", label: "Tests" }, { id: "memory", label: "Memory" },
 ];
 
 export function ActivityPage() {
@@ -25,7 +25,7 @@ export function ActivityPage() {
   }
 
   return (
-    <Page title="Activity" description={project ? `The latest change to each saved item in ${project.name}. Patch decisions come from this browser.` : "Select a project to see its activity."}
+    <Page title="Activity" description={project ? `The latest change to each item in ${project.name}. Patch decisions and test runs are the ones made on this device.` : "Select a project to see its activity."}
       tabs={<Tabs label="Filter activity" value={filter} onChange={setFilter} items={FILTERS} />}>
       {error && <ErrorState message={error} onRetry={reload} />}
       {loading ? <Skeleton rows={6} /> : days.size ? (

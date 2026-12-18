@@ -17,10 +17,21 @@ def verify_password(password: str, encoded: str) -> bool:
     except (VerifyMismatchError, VerificationError, InvalidHashError):
         return False
 
-def create_access_token(user_id: str) -> str:
+def create_access_token(user_id: str, family_id: str) -> str:
     now = datetime.now(timezone.utc)
-    return jwt.encode({"sub": user_id, "type": "access", "iat": now, "exp": now + access_lifetime()},
-                      get_jwt_secret(), algorithm="HS256")
+
+    return jwt.encode(
+        {
+            "sub": user_id,
+            "type": "access",
+            "sid": family_id,
+            "jti": secrets.token_urlsafe(16),
+            "iat": now,
+            "exp": now + access_lifetime(),
+        },
+        get_jwt_secret(),
+        algorithm="HS256",
+    )
 
 def decode_access_token(token: str) -> dict:
     data = jwt.decode(token, get_jwt_secret(), algorithms=["HS256"],

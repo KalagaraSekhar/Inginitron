@@ -5,11 +5,11 @@ import { useResource } from "../../lib/useResource";
 import { useWorkspace } from "../../state/workspace";
 
 export function useActivity() {
-  const { project, conversations, patchLog } = useWorkspace();
+  const { project, conversations, patchLog, testLog } = useWorkspace();
   const memories = useResource(project && `activity-memories:${project.id}`, () => listMemories({ projectId: project!.id, limit: 50 }));
   const events = useMemo(
-    () => buildActivity({ project, conversations: conversations.data ?? [], memories: memories.data ?? [], patchLog }),
-    [project, conversations.data, memories.data, patchLog],
+    () => buildActivity({ project, conversations: conversations.data ?? [], memories: memories.data ?? [], patchLog, testLog }),
+    [project, conversations.data, memories.data, patchLog, testLog],
   );
   return {
     events, memories,

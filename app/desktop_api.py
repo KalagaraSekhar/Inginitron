@@ -10,8 +10,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.routes import router as auth_router
+from app.auth.mfa_routes import router as mfa_router
 from app.auth.database import get_db
-from app.auth.dependencies import get_current_user
+from app.auth.dependencies import get_current_user, get_patch_auth_context
 from app.auth.models import User
 from app.conversations import router as conversations_router, load_persisted_history, persist_chat_turn
 from app.projects.models import Project
@@ -21,18 +22,28 @@ from app.projects.tree_routes import router as project_tree_router
 from app.projects.routes import router as projects_router
 from app.memory.routes import router as memories_router
 from app.patch_proposals import prepare_patch_data, apply_approved_patch_data, cancel_patch_data
+from app.agents.routes import router as agents_router
+from app.projects.analysis_routes import router as analysis_router
 from app.git_intelligence import (
     GitIntelligenceError, get_git_status, get_git_branches,
     get_git_commits, get_git_diff,
 )
 from app.devpilot import run_agent
 
+try:
+    from app.agents.trace import record_agent_trace
+except ImportError:
+    from agents.trace import record_agent_trace
+
 app = FastAPI(title="DevPilot Desktop API", version="1.2.0")
 app.include_router(auth_router)
+app.include_router(mfa_router)
 app.include_router(conversations_router)
 app.include_router(projects_router)
 app.include_router(memories_router)
 app.include_router(project_tree_router)
+app.include_router(agents_router)
+app.include_router(analysis_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -52,6 +63,8 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     reply: str
     session_id: str
+    specialists: list[str] = Field(default_factory=list)
+    tools: list[str] = Field(default_factory=list)
 
 
 class PatchProposalRequest(BaseModel):
@@ -163,8 +176,12 @@ def chat(request: ChatRequest, db: Session = Depends(get_db), user: User = Depen
             history = load_persisted_history(db, user.id, request.session_id, project_id=context.project_id)
         history.append({"role": "user", "content": message})
         try:
-            with use_execution_context(context):
-                reply = run_agent(history, execution_context=context)
+            with record_agent_trace() as agent_trace:
+                with use_execution_context(context):
+                    reply = run_agent(
+                        history,
+                        execution_context=context,
+                    )
         except Exception:
             raise HTTPException(status_code=500, detail="DevPilot could not process this request. Check the server logs.") from None
         if not isinstance(reply, str):
@@ -173,30 +190,59 @@ def chat(request: ChatRequest, db: Session = Depends(get_db), user: User = Depen
         updated = history + [{"role": "assistant", "content": reply}]
         with _sessions_lock:
             _sessions[session_key] = updated[-40:]
-    return ChatResponse(reply=reply, session_id=request.session_id)
+    return ChatResponse(
+        reply=reply,
+        session_id=request.session_id,
+        specialists=agent_trace.specialists,
+        tools=agent_trace.tools,
+    )
 
 
 @app.post("/api/patch/propose")
-def propose_patch(request: PatchProposalRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def propose_patch(
+    request: PatchProposalRequest,
+    auth: tuple[Session, User] = Depends(get_patch_auth_context),
+):
+    db, user = auth
     context = _execution_context(db, user, request.project_id)
+
     try:
         with use_execution_context(context):
-            return prepare_patch_data(request.file_path, request.issue.strip(), request.session_id,
-                                      user_id=str(user.id), execution_context=context)
+            return prepare_patch_data(
+                request.file_path,
+                request.issue.strip(),
+                request.session_id,
+                user_id=str(user.id),
+                execution_context=context,
+            )
     except (ValueError, RuntimeError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception:
-        raise HTTPException(status_code=500, detail="Could not prepare patch.") from None
+        raise HTTPException(
+            status_code=500,
+            detail="Could not prepare patch.",
+        ) from None
 
 
 @app.post("/api/patch/approve")
-def approve_patch(request: PatchApprovalRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def approve_patch(
+    request: PatchApprovalRequest,
+    auth: tuple[Session, User] = Depends(get_patch_auth_context),
+):
+    db, user = auth
     context = _execution_context(db, user, request.project_id)
+
     try:
         with _agent_lock, use_execution_context(context):
-            result = apply_approved_patch_data(request.proposal_id, request.session_id,
-                                               user_id=str(user.id), execution_context=context)
+            result = apply_approved_patch_data(
+                request.proposal_id,
+                request.session_id,
+                user_id=str(user.id),
+                execution_context=context,
+            )
+
         return {"status": "completed", "message": result}
+
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:
@@ -204,10 +250,24 @@ def approve_patch(request: PatchApprovalRequest, db: Session = Depends(get_db), 
 
 
 @app.post("/api/patch/cancel")
-def cancel_patch(request: PatchApprovalRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def cancel_patch(
+    request: PatchApprovalRequest,
+    auth: tuple[Session, User] = Depends(get_patch_auth_context),
+):
+    db, user = auth
     context = _execution_context(db, user, request.project_id)
-    cancelled = cancel_patch_data(request.proposal_id, request.session_id,
-                                  user_id=str(user.id), execution_context=context)
+
+    cancelled = cancel_patch_data(
+        request.proposal_id,
+        request.session_id,
+        user_id=str(user.id),
+        execution_context=context,
+    )
+
     if not cancelled:
-        raise HTTPException(status_code=404, detail="Proposal not found or not authorized.")
+        raise HTTPException(
+            status_code=404,
+            detail="Proposal not found or not authorized.",
+        )
+
     return {"status": "cancelled", "message": "No files were changed."}

@@ -1,0 +1,53 @@
+/* Movement lives here. [data-motion] follows the system unless Settings overrides it. */
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pulse { 50% { opacity: 0.35; } }
+@keyframes appear { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes drop { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes close-left { from { opacity: 0; transform: translateX(-11px); } }
+@keyframes close-right { from { opacity: 0; transform: translateX(11px); } }
+@keyframes trace { from { stroke-dashoffset: 40; } }
+@keyframes ignite { from { transform: scale(0); } 70% { transform: scale(1.14); } }
+@keyframes open-left { 0%, 100% { transform: none; } 45% { transform: translateX(-3.5px); } }
+@keyframes open-right { 0%, 100% { transform: none; } 45% { transform: translateX(3.5px); } }
+@keyframes core { 0%, 100% { transform: scale(1); } 45% { transform: scale(0.72); } }
+@keyframes node { 0%, 60%, 100% { opacity: 1; } 25% { opacity: 0.25; } }
+
+.spin { animation: spin 0.9s linear infinite; }
+
+/* The mark: assembles once on entry, or works in a loop while something runs. */
+.mark-core { transform-origin: 32px 32px; }
+.mark-axis { stroke-dasharray: 40; }
+.mark-enter .mark-left { animation: close-left 620ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+.mark-enter .mark-right { animation: close-right 620ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+.mark-enter .mark-axis { animation: trace 460ms 320ms ease-out backwards; }
+.mark-enter .mark-core { animation: ignite 520ms 520ms ease-out backwards; }
+.mark-enter .mark-node { animation: appear 260ms 300ms backwards; }
+.mark-enter .mark-node-end { animation-delay: 720ms; }
+.mark-enter .mark-word { animation: appear 500ms 640ms backwards; }
+.mark-busy .mark-left { animation: open-left 1.7s ease-in-out infinite; }
+.mark-busy .mark-right { animation: open-right 1.7s ease-in-out infinite; }
+.mark-busy .mark-core { animation: core 1.7s ease-in-out infinite; }
+.mark-busy .mark-node { animation: node 1.7s ease-in-out infinite; }
+.mark-busy .mark-node-end { animation-delay: 0.3s; }
+.home-link:hover .mark-left { animation: open-left 520ms ease-in-out; }
+.home-link:hover .mark-right { animation: open-right 520ms ease-in-out; }
+
+/* Answers to something the person did. */
+.stage > main { animation: appear 160ms ease-out; }
+.auth-card { animation: rise 260ms ease-out; }
+.pending > .message-user { animation: rise 200ms ease-out; }
+.dialog[open], .palette[open] { animation: rise 170ms ease-out; }
+dialog[open]::backdrop { animation: appear 170ms ease-out; }
+.menu-list { animation: drop 120ms ease-out; }
+.toast { animation: drop 200ms ease-out; }
+.finding-detail, .settings-view { animation: appear 160ms ease-out; }
+@media (min-width: 901px) { .shell { transition: grid-template-columns 180ms ease-out; } }
+
+[data-motion="reduced"] *, [data-motion="reduced"] *::before, [data-motion="reduced"] *::after, [data-motion="reduced"] *::backdrop {
+  animation: none !important; transition: none !important; scroll-behavior: auto !important;
+}
+/* Progress still has to read as progress. */
+[data-motion="reduced"] .mark-busy .mark-core, [data-motion="reduced"] .spin, [data-motion="reduced"] .status .pulse, [data-motion="reduced"] .skeleton span {
+  animation: pulse 2.4s ease-in-out infinite !important;
+}

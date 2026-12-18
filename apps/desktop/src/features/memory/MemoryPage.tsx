@@ -129,7 +129,7 @@ function MemoryDetail({ id, version, onChanged }: { id: string; version: number;
           The server found similar wording with the opposite meaning, so this candidate can't be activated. Compare it with {validation?.conflicts_with?.map((other, index) => <span key={other}>{index > 0 && ", "}<a href={href("memory", other)}>the other memory</a></span>)}, then edit or archive one of them.
         </Notice>
       )}
-      <div className="memory-actions">
+      <div className="actions">
         {memory.status === "candidate" && <Button variant="primary" icon={Check} disabled={blocked} onClick={() => setDialog("promote")}>Activate</Button>}
         {memory.status === "candidate" && <Button icon={Pencil} onClick={() => setDialog("edit")}>Edit</Button>}
         {memory.status === "active" && <Button icon={ArrowRightLeft} onClick={() => setDialog("supersede")}>Replace with a candidate</Button>}

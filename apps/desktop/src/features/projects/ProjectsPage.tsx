@@ -9,7 +9,7 @@ import { Page, Section } from "../../shell/Page";
 import { useWorkspace } from "../../state/workspace";
 import { Button, Field, Input, SearchInput, Textarea } from "../../ui/controls";
 import { Badge, ConfirmDialog, Dialog, EmptyState, ErrorState, Notice, Skeleton } from "../../ui/feedback";
-import { Mark } from "../../ui/Mark";
+import { Mark } from "../../ui/Logo";
 import { ActivityFeed } from "../activity/ActivityFeed";
 import { useActivity } from "../activity/useActivity";
 import { RenameDialog } from "../conversations/ConversationsPage";
@@ -48,7 +48,7 @@ function ImportProgressBar() {
   const { progress, projectName } = importing;
   const stage = !progress ? "Creating the project" : { reading: "Reading files", compressing: "Compressing", uploading: progress.percent === 100 ? "Unpacking on the server" : "Uploading" }[progress.stage];
   return (
-    <div className="analysis-running" role="status"><Mark size={22} active /><div><strong>Importing {projectName}</strong><p>{stage}{progress?.percent ? `, ${progress.percent}%` : ""}</p>
+    <div className="working" role="status"><Mark size={26} motion="busy" /><div><strong>Importing {projectName}</strong><p>{stage}{progress?.percent ? `, ${progress.percent}%` : ""}</p>
       <progress max={100} value={progress?.percent ?? undefined} aria-label={stage} /></div></div>
   );
 }
@@ -131,7 +131,7 @@ function ProjectDetail({ project }: { project: ProjectRecord }) {
       {tree.error && <ErrorState message={tree.error} onRetry={tree.reload} />}
       {empty && <EmptyState icon={FolderUp} title="No files yet" action={<ImportButton target={project} variant="primary" />}>Import a folder so the agent has something to read. A project accepts one import.</EmptyState>}
       {files.length > 0 && (
-        <Section title="Repository" aside={<a href={href("repository")}>Browse files</a>}>
+        <Section title="Repository" aside={<a href={href("files")}>Browse files</a>}>
           <p>{plural(files.length, "file")}{tree.data?.truncated ? " or more" : ""}, {formatBytes(files.reduce((sum, item) => sum + (item.size ?? 0), 0))}.</p>
           {languages.length > 0 && (
             <div className="languages">

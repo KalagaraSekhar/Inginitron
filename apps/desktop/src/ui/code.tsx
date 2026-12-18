@@ -63,3 +63,15 @@ export function DiffView({ diff, language, view }: { diff: string; language: str
     </div>
   );
 }
+
+/** A whole file with line numbers. Selecting text copies code only. */
+export function SourceView({ code, language }: { code: string; language: string }) {
+  const lines = code.replace(/\n$/, "").split("\n").length;
+  return (
+    <div className="source" tabIndex={0} role="region" aria-label="Source code">
+      <pre className="source-lines" aria-hidden="true">{Array.from({ length: lines }, (_, index) => index + 1).join("\n")}</pre>
+      <pre><code><Code code={code} language={language} /></code></pre>
+      <div className="source-copy"><CopyButton text={code} label="Copy source" /></div>
+    </div>
+  );
+}

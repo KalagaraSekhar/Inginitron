@@ -1,5 +1,7 @@
 import { Fragment, memo, type ReactNode } from "react";
 import { CodeBlock } from "../ui/code";
+import { citedFile, useProjectFiles } from "./fileLinks";
+import { href } from "./router";
 
 // `__x__` is deliberately not bold: replies cite paths such as app/__init__.py.
 /**
@@ -8,13 +10,18 @@ import { CodeBlock } from "../ui/code";
  */
 const INLINE = /(`+)([\s\S]+?)\1|\*\*([^\s*][\s\S]*?)\*\*|(?<![\w*])\*([^\s*][^*\n]*?)\*(?![\w*])|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g;
 
+function InlineCode({ text }: { text: string }) {
+  const path = citedFile(text, useProjectFiles());
+  return path ? <a className="cited" href={href("files", path)} title="Open in the explorer"><code>{text}</code></a> : <code>{text}</code>;
+}
+
 function inline(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];
   let last = 0;
   for (const match of text.matchAll(INLINE)) {
     if (match.index > last) nodes.push(text.slice(last, match.index));
     const key = match.index;
-    if (match[2] !== undefined) nodes.push(<code key={key}>{match[2]}</code>);
+    if (match[2] !== undefined) nodes.push(<InlineCode key={key} text={match[2]} />);
     else if (match[3] !== undefined) nodes.push(<strong key={key}>{inline(match[3])}</strong>);
     else if (match[4] !== undefined) nodes.push(<em key={key}>{inline(match[4])}</em>);
     else nodes.push(<a key={key} href={match[6]} target="_blank" rel="noreferrer noopener">{match[5]}</a>);

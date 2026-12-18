@@ -1,15 +1,16 @@
 import { createContext, useContext } from "react";
 import type { AuthUser } from "../auth";
 import type { Conversation } from "../api/conversations";
-import type { PatchOutcome } from "../lib/reports";
-import type { AnalysisKind } from "../lib/analyses";
+import type { CheckKind, CheckResults, TestRun } from "../api/analysis";
+import type { PatchOutcome } from "../lib/patchOutcome";
+import type { AgentTask } from "../lib/analyses";
 import type { Resource } from "../lib/useResource";
 import type { ImportProgress, ProjectRecord, ProjectTree } from "../projectApi";
 
 /** One request to the agent, tracked in this window from send to reply. */
 export type Run = {
   id: string;
-  kind: "chat" | AnalysisKind;
+  kind: "chat" | AgentTask;
   label: string;
   prompt: string;
   projectId: string;
@@ -18,10 +19,20 @@ export type Run = {
   baseline: number;
   startedAt: number;
   finishedAt: number | null;
-  status: "running" | "completed" | "failed";
+  /** "stopped" means this window quit waiting; the server may still finish. */
+  status: "running" | "completed" | "failed" | "stopped";
   reply: string;
+  /** Recorded by the server for this request. */
+  specialists: string[];
+  tools: string[];
   error: string;
 };
+
+/** A static check for one project. Old data stays visible while it reruns. */
+export type Check<K extends CheckKind> = { data?: CheckResults[K]; at: number | null; loading: boolean; error: string };
+export type TestState = { running: boolean; startedAt: number; result: TestRun | null; at: number | null; error: string };
+/** Kept on this device so the activity list survives a restart. Holds no test output. */
+export type TestLogEntry = { id: string; projectId: string; status: TestRun["status"]; at: number };
 
 export type PatchStatus = "waiting" | "applying" | "rejecting" | "rejected" | "expired" | PatchOutcome;
 
@@ -53,12 +64,15 @@ export type Preferences = {
   sendKey: "enter" | "mod-enter";
   diffView: "unified" | "split";
   sidebarCollapsed: boolean;
+  contextPanel: boolean;
+  motion: "system" | "full" | "reduced";
 };
 
 export type ImportState = { projectName: string; progress: ImportProgress | null } | null;
 
 export type Workspace = {
   user: AuthUser;
+  setUser: (user: AuthUser) => void;
   signOut: () => Promise<void>;
 
   projects: ProjectRecord[];
@@ -83,8 +97,15 @@ export type Workspace = {
   runs: Run[];
   /** `title` names the conversation if this message starts one. */
   sendMessage: (text: string, title?: string) => Promise<void>;
-  runAnalysis: (kind: AnalysisKind, target?: string) => Promise<void>;
+  stopWaiting: (id: string) => void;
+  runAgentTask: (task: AgentTask) => Promise<void>;
   dismissRun: (id: string) => void;
+
+  checks: <K extends CheckKind>(kind: K) => Check<K>;
+  runCheck: (kind: CheckKind) => Promise<void>;
+  tests: TestState;
+  testLog: TestLogEntry[];
+  runTests: () => Promise<void>;
 
   patches: Patch[];
   patchLog: PatchLogEntry[];
@@ -104,6 +125,7 @@ export type Workspace = {
   setPreference: <K extends keyof Preferences>(key: K, value: Preferences[K]) => void;
 
   online: boolean | null;
+  checkConnection: () => Promise<void>;
   notify: (tone: ToastTone, text: string) => void;
 };
 

@@ -6,6 +6,10 @@ from sqlalchemy.pool import StaticPool
 from app.auth.database import Base, get_db
 from app.auth.config import COOKIE_NAME
 from app.desktop_api import app
+from datetime import timedelta
+
+from app.auth.models import RefreshSession, utc_now
+from app.auth.security import hash_refresh_token
 
 @pytest.fixture
 def client(monkeypatch):
@@ -68,3 +72,117 @@ def test_refresh_rotates_cookie_and_logout_revokes(client):
     assert new and new != old
     assert client.post("/api/auth/logout").status_code == 204
     assert client.post("/api/auth/refresh").status_code == 401
+
+def _get_test_db(client):
+    override = client.app.dependency_overrides[get_db]
+    generator = override()
+    db = next(generator)
+    return generator, db
+
+
+def test_logout_invalidates_existing_access_token(client):
+    register(client)
+    response = login(client)
+
+    access_token = response.json()["access_token"]
+
+    assert client.get(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {access_token}"},
+    ).status_code == 200
+
+    assert client.post("/api/auth/logout").status_code == 204
+
+    assert client.get(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {access_token}"},
+    ).status_code == 401
+
+
+def test_access_rejected_after_inactivity_limit(client):
+    register(client)
+    response = login(client)
+
+    access_token = response.json()["access_token"]
+    raw_refresh = response.cookies.get(COOKIE_NAME)
+
+    generator, db = _get_test_db(client)
+
+    try:
+        session = (
+            db.query(RefreshSession)
+            .filter(
+                RefreshSession.token_hash == hash_refresh_token(raw_refresh)
+            )
+            .one()
+        )
+
+        session.last_seen_at = utc_now() - timedelta(days=8)
+        db.commit()
+    finally:
+        generator.close()
+
+    response = client.get(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+
+    assert response.status_code == 401
+
+
+def test_access_rejected_after_absolute_session_expiry(client):
+    register(client)
+    response = login(client)
+
+    access_token = response.json()["access_token"]
+    raw_refresh = response.cookies.get(COOKIE_NAME)
+
+    generator, db = _get_test_db(client)
+
+    try:
+        session = (
+            db.query(RefreshSession)
+            .filter(
+                RefreshSession.token_hash == hash_refresh_token(raw_refresh)
+            )
+            .one()
+        )
+
+        session.absolute_expires_at = utc_now() - timedelta(seconds=1)
+        db.commit()
+    finally:
+        generator.close()
+
+    response = client.get(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+
+    assert response.status_code == 401
+
+
+def test_refresh_token_reuse_revokes_entire_family(client):
+    register(client)
+
+    first = login(client)
+    old_refresh = first.cookies.get(COOKIE_NAME)
+    access_token = first.json()["access_token"]
+
+    second = client.post("/api/auth/refresh")
+
+    assert second.status_code == 200
+
+    # Re-present the already rotated refresh token.
+    client.cookies.set(COOKIE_NAME, old_refresh, path="/api/auth")
+
+    reuse = client.post("/api/auth/refresh")
+
+    assert reuse.status_code == 401
+
+    # The access token issued before reuse detection must also fail.
+    protected = client.get(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+
+    assert protected.status_code == 401

@@ -52,11 +52,14 @@ export async function deleteConversation(id: string): Promise<void> {
 export const MAX_MESSAGE_CHARS = 12_000;
 const CHAT_TIMEOUT_MS = 600_000;
 
-export async function postChat(projectId: string, sessionId: string, message: string): Promise<string> {
-  const { data } = await authApi.post<{ reply?: string }>(
+/** `specialists` and `tools` are recorded by the server while it handles the request. */
+export type ChatReply = { reply: string; specialists: string[]; tools: string[] };
+
+export async function postChat(projectId: string, sessionId: string, message: string, signal: AbortSignal): Promise<ChatReply> {
+  const { data } = await authApi.post<Partial<ChatReply>>(
     "/api/chat",
     { message, session_id: sessionId, project_id: projectId },
-    { timeout: CHAT_TIMEOUT_MS },
+    { timeout: CHAT_TIMEOUT_MS, signal },
   );
-  return String(data?.reply ?? "");
+  return { reply: String(data?.reply ?? ""), specialists: data?.specialists ?? [], tools: data?.tools ?? [] };
 }

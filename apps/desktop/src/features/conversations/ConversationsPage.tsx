@@ -3,6 +3,7 @@ import { MessageSquare, Pencil, Plus, SquareTerminal, Trash2 } from "lucide-reac
 import { getConversation, listConversations, type Conversation } from "../../api/conversations";
 import { errorMessage } from "../../api/errors";
 import { displayTitle, isAnalysis } from "../../lib/analyses";
+import { accountName } from "../../lib/identity";
 import { fullTime, plainPreview, plural, relativeTime } from "../../lib/format";
 import { Markdown } from "../../lib/Markdown";
 import { href, navigate, useRoute } from "../../lib/router";
@@ -11,6 +12,7 @@ import { Page } from "../../shell/Page";
 import { useWorkspace } from "../../state/workspace";
 import { Button, Field, IconButton, Input, SearchInput, Tabs } from "../../ui/controls";
 import { ConfirmDialog, Dialog, EmptyState, ErrorState, Notice, Skeleton } from "../../ui/feedback";
+import { Mark } from "../../ui/Logo";
 
 type Filter = "chats" | "analyses" | "unassigned";
 
@@ -34,10 +36,10 @@ export function ConversationsPage() {
   const refresh = () => { conversations.reload(); unassigned.reload(); };
 
   return (
-    <Page wide title="Conversations" description={`Saved on the server under your account. Showing ${project?.name}.`}
+    <Page wide title="Conversations" description={`Chats and AI reports in ${project?.name}. Only you can see them.`}
       actions={<Button variant="primary" icon={Plus} onClick={() => { openConversation(null); navigate("workspace"); }}>New chat</Button>}
       tabs={<Tabs label="Kind" value={current} onChange={(next) => { setFilter(next); navigate("conversations"); }} items={[
-        { id: "chats", label: "Chats", count: groups.chats.length }, { id: "analyses", label: "Analyses", count: groups.analyses.length },
+        { id: "chats", label: "Chats", count: groups.chats.length }, { id: "analyses", label: "AI reports", count: groups.analyses.length },
         ...(groups.unassigned.length ? [{ id: "unassigned" as const, label: "Without a project", count: groups.unassigned.length }] : []),
       ]} />}>
       {current === "unassigned" && <Notice>These were started before chats belonged to projects. You can read, rename or delete them, but the API only continues chats that have a project.</Notice>}
@@ -52,13 +54,13 @@ export function ConversationsPage() {
                 <span className="row-meta"><span title={fullTime(item.updated_at)}>{relativeTime(item.updated_at)}</span><span>{plural(item.message_count, "message")}</span></span>
               </a></li>
             ))}</ul>
-          ) : !source.error && <EmptyState icon={MessageSquare} title={query ? "No matches" : "Nothing here yet"}>{query ? "Search covers titles and the latest message." : current === "analyses" ? "Analyses you run from Repository or Quality are saved here." : "Start a chat to see it listed here."}</EmptyState>}
+          ) : !source.error && <EmptyState icon={MessageSquare} title={query ? "No matches" : "Nothing here yet"}>{query ? "Search covers titles and the latest message." : current === "analyses" ? "Architecture summaries and AI reviews are saved here." : "Start a chat to see it listed here."}</EmptyState>}
         </section>
         <section className="split-detail" aria-label="Conversation">
           {opened ? (
             <Reader key={opened.id} conversation={opened} actions={<>
               {current === "chats" && <Button variant="primary" size="sm" icon={SquareTerminal} onClick={() => { openConversation(opened.id); navigate("workspace"); }}>Continue</Button>}
-              <IconButton icon={Pencil} label={isAnalysis(opened.title) ? "Analyses keep their name" : "Rename"} disabled={isAnalysis(opened.title)} onClick={() => setRenaming(opened)} />
+              <IconButton icon={Pencil} label={isAnalysis(opened.title) ? "AI reports keep their name" : "Rename"} disabled={isAnalysis(opened.title)} onClick={() => setRenaming(opened)} />
               <IconButton icon={Trash2} label="Delete" tip="left" onClick={() => setDeleting(opened)} />
             </>} />
           ) : <p className="muted split-placeholder">Choose a conversation to read it.</p>}
@@ -73,15 +75,17 @@ export function ConversationsPage() {
 }
 
 function Reader({ conversation, actions }: { conversation: Conversation; actions: React.ReactNode }) {
+  const { user } = useWorkspace();
   const detail = useResource(`reader:${conversation.id}`, () => getConversation(conversation.id, conversation.project_id));
   return (
     <article className="reader">
       <header><h2>{displayTitle(conversation.title)}</h2><div className="reader-actions">{actions}</div></header>
       {detail.error && <ErrorState message={detail.error} onRetry={detail.reload} />}
       {detail.loading && !detail.data ? <Skeleton rows={6} /> : detail.data?.messages.map((message, index) => (
-        <div key={index} className={`entry entry-${message.role === "user" ? "user" : "agent"}`}>
-          <header><strong>{message.role === "user" ? "You" : "INGINITRON"}</strong><time title={fullTime(message.created_at)}>{relativeTime(message.created_at)}</time></header>
-          <Markdown text={message.content} />
+        <div key={index} className={`message message-${message.role === "user" ? "user" : "agent"}`}>
+          {message.role === "assistant" && <Mark size={24} />}
+          <div className="message-body"><span className="sr-only">{message.role === "user" ? `${accountName(user)}:` : "INGINITRON:"}</span><Markdown text={message.content} /></div>
+          <time title={fullTime(message.created_at)}>{relativeTime(message.created_at)}</time>
         </div>
       ))}
       {detail.data && !detail.data.messages.length && <p className="muted">This conversation has no messages.</p>}

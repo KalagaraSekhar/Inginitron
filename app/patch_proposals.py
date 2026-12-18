@@ -1,5 +1,5 @@
 from __future__ import annotations
-
+import json
 import ast
 import difflib
 import os
@@ -9,6 +9,8 @@ import tempfile
 import hashlib
 import secrets
 import time
+import shutil
+import fnmatch
 from datetime import datetime
 from threading import Lock
 from pathlib import Path
@@ -26,6 +28,14 @@ def _project_root() -> Path:
 MODEL_NAME = "qwen2.5-coder:7b"
 TEST_TIMEOUT_SECONDS = 120
 MAX_SOURCE_BYTES = 500_000
+
+# Pending proposals are held in memory, never in the source file.
+_PENDING_PATCHES: dict[str, dict] = {}
+_PENDING_PATCHES_LOCK = Lock()
+
+# Proposals expire after five minutes.
+PATCH_APPROVAL_TTL_SECONDS = 300
+
 
 
 def get_safe_target(file_path: str, project_root: Path | None = None) -> Path:
@@ -59,6 +69,141 @@ def _read_utf8(path: Path) -> str:
         return path.read_text(encoding="utf-8")
     except (OSError, UnicodeError) as exc:
         raise ValueError(f"Could not read UTF-8 source file: {exc}") from exc
+
+
+_STAGING_EXCLUDED_DIRS = {
+    ".git",
+    ".venv",
+    "venv",
+    "env",
+    "node_modules",
+    "__pycache__",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".tox",
+    ".nox",
+    ".next",
+    "dist",
+    "build",
+    "coverage",
+    "htmlcov",
+    ".devpilot",
+    "backups",
+}
+
+_STAGING_EXCLUDED_FILES = {
+    ".env",
+}
+
+_STAGING_EXCLUDED_SUFFIXES = (
+    ".pyc",
+    ".pyo",
+    ".log",
+    ".db",
+    ".sqlite",
+    ".sqlite3",
+    ".zip",
+)
+
+_STAGING_EXCLUDED_PATTERNS = (
+    "*.bak",
+    "*.backup",
+    "*.backup_*",
+    "*.backup.*",
+    "*.devpilot.bak",
+    "*.tmp",
+    "*day2-backup*",
+    "*phase2-backup*",
+    "*openai-backup*",
+)
+
+
+def _is_staging_excluded(relative_path: Path, is_directory: bool) -> bool:
+    """Apply explicit staging exclusions independently of .gitignore."""
+    parts = relative_path.parts
+    name = relative_path.name
+
+    if is_directory and name in _STAGING_EXCLUDED_DIRS:
+        return True
+
+    if any(part in _STAGING_EXCLUDED_DIRS for part in parts):
+        return True
+
+    if name in _STAGING_EXCLUDED_FILES:
+        return True
+
+    if name.startswith(".env.") and name != ".env.example":
+        return True
+
+    if name.endswith(_STAGING_EXCLUDED_SUFFIXES):
+        return True
+
+    if any(fnmatch.fnmatch(name, pattern) for pattern in _STAGING_EXCLUDED_PATTERNS):
+        return True
+
+    return False
+
+
+def _copy_project_to_staging(project_root: Path, staging_root: Path) -> None:
+    """Copy regular project files without following symbolic links."""
+    root = project_root.resolve(strict=True)
+    destination = staging_root.resolve()
+
+    if not root.is_dir():
+        raise ValueError("Project workspace must be a directory.")
+
+    if destination == root or root in destination.parents:
+        raise ValueError("Staging directory cannot be inside the source workspace.")
+
+    for current, directories, filenames in os.walk(
+        root,
+        topdown=True,
+        followlinks=False,
+    ):
+        current_path = Path(current)
+        relative_directory = current_path.relative_to(root)
+        safe_directories = []
+
+        for name in directories:
+            source = current_path / name
+            relative = relative_directory / name
+
+            # Never traverse a symlink, junction, or excluded directory.
+            if source.is_symlink() or _is_staging_excluded(relative, True):
+                continue
+
+            safe_directories.append(name)
+
+        directories[:] = safe_directories
+
+        target_directory = destination / relative_directory
+        target_directory.mkdir(parents=True, exist_ok=True)
+
+        for name in filenames:
+            source = current_path / name
+            relative = relative_directory / name
+
+            if source.is_symlink() or _is_staging_excluded(relative, False):
+                continue
+
+            if not source.is_file():
+                continue
+
+            target = destination / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+
+            shutil.copy2(source, target, follow_symlinks=False)
+
+    # The staging tree must not contain symbolic links.
+    for current, directories, filenames in os.walk(
+        destination,
+        followlinks=False,
+    ):
+        for name in directories + filenames:
+            candidate = Path(current) / name
+            if candidate.is_symlink():
+                raise ValueError("Staging copy unexpectedly contains a symbolic link.")
 
 
 def clean_model_output(content: str) -> str:
@@ -168,68 +313,171 @@ def _build_diff(original: str, proposed: str, file_path: str) -> str:
     )
 
 
+def apply_structured_edits(original: str, response: str) -> str:
+    """Apply exact, unambiguous model-proposed edits in memory."""
+    if not isinstance(response, str):
+        raise ValueError("Patch response must be text.")
+
+    content = response.strip()
+
+    # Permit one surrounding JSON Markdown fence.
+    if content.startswith("```"):
+        lines = content.splitlines()
+        if len(lines) < 3 or lines[-1].strip() != "```":
+            raise ValueError("Malformed JSON response fence.")
+        if lines[0].strip().lower() not in ("```json", "```"):
+            raise ValueError("Unexpected response format.")
+        content = "\n".join(lines[1:-1]).strip()
+
+    try:
+        payload = json.loads(content)
+    except json.JSONDecodeError as exc:
+        raise ValueError(
+            f"Invalid structured patch JSON: {exc.msg} at line {exc.lineno}."
+        ) from exc
+
+    if not isinstance(payload, dict) or set(payload) != {"edits"}:
+        raise ValueError("Patch response must contain only an 'edits' array.")
+
+    edits = payload["edits"]
+    if not isinstance(edits, list) or not edits:
+        raise ValueError("Patch response contains no edits.")
+
+    if len(edits) > 20:
+        raise ValueError("Too many edits in one proposal.")
+
+    spans = []
+
+    for index, edit in enumerate(edits):
+        if not isinstance(edit, dict):
+            raise ValueError(f"Edit {index + 1} must be an object.")
+
+        if not {"old_text", "new_text", "reason"}.issubset(edit):
+            raise ValueError(
+                f"Edit {index + 1} must contain old_text, new_text and reason."
+            )
+
+        old_text = edit["old_text"]
+        new_text = edit["new_text"]
+        reason = edit["reason"]
+
+        if not all(isinstance(value, str) for value in (
+            old_text, new_text, reason
+        )):
+            raise ValueError(f"Edit {index + 1} fields must be strings.")
+
+        if not old_text.strip():
+            raise ValueError(f"Edit {index + 1} has empty old_text.")
+
+        if not reason.strip():
+            raise ValueError(f"Edit {index + 1} has no explanation.")
+
+        if old_text == new_text:
+            raise ValueError(f"Edit {index + 1} makes no change.")
+
+        first = original.find(old_text)
+        if first < 0:
+            raise ValueError(
+                f"Edit {index + 1} could not find its exact original text."
+            )
+
+        if original.find(old_text, first + 1) >= 0:
+            raise ValueError(
+                f"Edit {index + 1} is ambiguous: original text occurs more "
+                "than once."
+            )
+
+        spans.append((first, first + len(old_text), new_text))
+
+    # Reject overlapping edits before applying anything.
+    ordered = sorted(spans, key=lambda item: item[0])
+
+    for previous, current in zip(ordered, ordered[1:]):
+        if previous[1] > current[0]:
+            raise ValueError("Overlapping edits are not allowed.")
+
+    result = original
+
+    # Reverse order keeps original offsets valid.
+    for start, end, replacement in reversed(ordered):
+        result = result[:start] + replacement + result[end:]
+
+    if len(result.encode("utf-8")) > MAX_SOURCE_BYTES:
+        raise ValueError("Edited source exceeds the maximum file size.")
+
+    return result
+
+
+def _structured_patch_prompt(original: str, issue: str) -> str:
+    """Build a constrained prompt for targeted source edits."""
+    return (
+        "You are a careful software engineer. Propose only the smallest "
+        "necessary changes to fix the reported issue.\n\n"
+        "Return exactly one JSON object with this schema:\n"
+        '{"edits":[{"old_text":"exact source text","new_text":'
+        '"replacement source text","reason":"brief explanation"}]}\n\n'
+        "Rules:\n"
+        "- old_text must be copied exactly from the supplied source.\n"
+        "- Every old_text must occur exactly once in the original source.\n"
+        "- Keep each edit as small as reasonably possible.\n"
+        "- Do not modify unrelated code.\n"
+        "- Do not include Markdown fences or explanations outside JSON.\n"
+        "- Do not return a complete replacement file.\n"
+        "- If no safe change can be identified, return "
+        '{"edits":[]}.\n\n'
+        f"Reported issue:\n{issue}\n\n"
+        f"Original source:\n{original}"
+    )
+
+
 
 def generate_proposed_content(original: str, issue: str) -> str:
-    """Generate a complete replacement using the configured LLM provider."""
+    """Generate targeted edits and apply them to an in-memory copy."""
     from dotenv import load_dotenv
 
     load_dotenv()
 
     provider = os.getenv("DEV_PILOT_PROVIDER", "ollama").strip().lower()
+    prompt = _structured_patch_prompt(original, issue)
 
     if provider == "gemini":
-        from app.gemini_provider import generate_gemini_patch
+        try:
+            from app.gemini_provider import generate_gemini_patch
+        except ImportError:
+            from gemini_provider import generate_gemini_patch
 
-        content = generate_gemini_patch(original, issue)
+        response = generate_gemini_patch(original, issue)
 
     elif provider == "ollama":
-        response = ollama.chat(
+        result = ollama.chat(
             model=MODEL_NAME,
             messages=[
                 {
                     "role": "system",
                     "content": (
-                        "You are a careful software engineer. Fix only the "
-                        "reported issue in the supplied source file. Return "
-                        "the COMPLETE corrected source file, not a diff. "
-                        "Do not use Markdown fences or explanations. Preserve "
-                        "unrelated behavior. Do not invent files, dependencies, "
-                        "or APIs. If the source already appears correct, "
-                        "return it unchanged."
+                        "Return only the requested structured JSON patch. "
+                        "Never return a complete replacement file."
                     ),
                 },
-                {
-                    "role": "user",
-                    "content": (
-                        f"Reported issue:\n{issue}\n\n"
-                        f"Original source file:\n{original}\n\n"
-                        "Return the complete proposed source file only."
-                    ),
-                },
+                {"role": "user", "content": prompt},
             ],
             options={"temperature": 0},
+            format="json",
         )
 
         try:
-            content = response["message"]["content"]
+            response = result["message"]["content"]
         except (KeyError, TypeError) as exc:
             raise ValueError(
-                "Ollama returned an unexpected response."
+                "Ollama returned an unexpected patch response."
             ) from exc
 
     else:
         raise ValueError(
-            f"Unsupported patch-generation provider: {provider!r}. "
-            "Choose 'gemini' or 'ollama'."
+            f"Unsupported patch-generation provider: {provider!r}."
         )
 
-    return clean_model_output(content)
-
-
-# Pending proposals are held in memory, never in the source file.
-_PENDING_PATCHES: dict[str, dict] = {}
-_PENDING_PATCHES_LOCK = Lock()
-PATCH_APPROVAL_TTL_SECONDS = 300
+    return apply_structured_edits(original, response)
 
 
 def prepare_patch_data(
@@ -390,6 +638,7 @@ def create_patch_proposal(file_path: str, issue: str) -> str:
 
 
 
+
 def _apply_validated_patch(
     target: Path,
     original: str,
@@ -397,7 +646,28 @@ def _apply_validated_patch(
     *,
     project_root: Path | None = None,
 ) -> str:
-    """Back up, atomically apply, test, and roll back a validated patch."""
+    """Test a staged patch before atomically applying it to the real workspace."""
+
+    root = Path(project_root or _project_root()).resolve(strict=True)
+    target = target.resolve(strict=True)
+
+    try:
+        relative_target = target.relative_to(root)
+    except ValueError as exc:
+        raise ValueError("Patch target is outside the project workspace.") from exc
+
+    if target.is_symlink() or not target.is_file():
+        raise ValueError("Patch target must be a regular, non-symbolic-link file.")
+
+    # Refuse to test or apply if the source has already changed.
+    current = _read_utf8(target)
+
+    if current != original:
+        raise ValueError(
+            "The original file changed before staged testing. "
+            "Generate a new proposal."
+        )
+
     backup = target.with_name(target.name + ".devpilot.bak")
 
     if backup.exists() or backup.is_symlink():
@@ -406,91 +676,122 @@ def _apply_validated_patch(
             "Preserve it and resolve the backup before retrying."
         )
 
-    # Create an exclusive backup before modifying the original file.
+    # Keep staging outside the actual project workspace.
+    staging_parent = Path(tempfile.gettempdir()).resolve()
+
+    if staging_parent == root or root in staging_parent.parents:
+        raise ValueError(
+            "The system temporary directory must be outside the project workspace."
+        )
+
     try:
-        with backup.open("x", encoding="utf-8", newline="") as backup_file:
-            backup_file.write(original)
-    except OSError as exc:
-        raise RuntimeError(
-            f"Could not create backup; no changes applied: {exc}"
-        ) from exc
+        with tempfile.TemporaryDirectory(
+            prefix="inginitron-patch-stage-",
+            dir=str(staging_parent),
+        ) as temporary_directory:
 
-    temporary_path = None
+            staging_root = Path(temporary_directory) / "workspace"
+            staging_root.mkdir()
 
-    # Atomically write the proposed patch.
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            newline="",
-            dir=target.parent,
-            prefix=f".{target.name}.devpilot-",
-            suffix=".tmp",
-            delete=False,
-        ) as temp_file:
-            temporary_path = Path(temp_file.name)
-            temp_file.write(proposed)
-            temp_file.flush()
-            os.fsync(temp_file.fileno())
+            _copy_project_to_staging(root, staging_root)
 
-        os.replace(temporary_path, target)
+            staged_target = staging_root / relative_target
 
-    except OSError as exc:
+            if not staged_target.is_file() or staged_target.is_symlink():
+                raise RuntimeError(
+                    "The target file was not safely copied into staging."
+                )
+
+            # Modify only the staged copy.
+            staged_target.write_text(proposed, encoding="utf-8")
+
+            try:
+                from app.sandbox import run_pytest_sandbox
+            except ImportError:
+                from sandbox import run_pytest_sandbox
+
+            sandbox_result = run_pytest_sandbox(staging_root)
+
+            if sandbox_result.status != "passed":
+                raise RuntimeError(
+                    "Staged tests failed. Original workspace was not modified: "
+                    f"{sandbox_result.status}; {sandbox_result.message}\n"
+                    f"{sandbox_result.stdout}\n"
+                    f"{sandbox_result.stderr}"
+                )
+
+        # Staging cleanup has completed. Recheck the actual target.
+        current = _read_utf8(target)
+
+        if current != original:
+            raise ValueError(
+                "The original file changed during staged testing. "
+                "The staged patch was not applied."
+            )
+
+        if backup.exists() or backup.is_symlink():
+            raise ValueError(
+                f"Backup appeared during testing: {backup.name}. "
+                "No changes applied."
+            )
+
+        # Create the exclusive original backup only after tests pass.
         try:
+            with backup.open("x", encoding="utf-8", newline="") as backup_file:
+                backup_file.write(original)
+                backup_file.flush()
+                os.fsync(backup_file.fileno())
+        except OSError as exc:
+            raise RuntimeError(
+                f"Could not create backup; no changes applied: {exc}"
+            ) from exc
+
+        temporary_path = None
+
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                newline="",
+                dir=target.parent,
+                prefix=f".{target.name}.devpilot-",
+                suffix=".tmp",
+                delete=False,
+            ) as temp_file:
+                temporary_path = Path(temp_file.name)
+                temp_file.write(proposed)
+                temp_file.flush()
+                os.fsync(temp_file.fileno())
+
+            os.chmod(temporary_path, target.stat().st_mode)
+
+            # Final content check immediately before atomic replacement.
+            if _read_utf8(target) != original:
+                raise RuntimeError(
+                    "Target changed immediately before application. "
+                    "The original backup has been retained."
+                )
+
+            os.replace(temporary_path, target)
+            temporary_path = None
+
+        except Exception as exc:
             if temporary_path is not None and temporary_path.exists():
                 temporary_path.unlink()
 
-            target.write_text(original, encoding="utf-8")
-
-        except OSError as restore_exc:
             raise RuntimeError(
-                f"CRITICAL: writing failed ({exc}) and restoration failed "
-                f"({restore_exc}). Restore the original from {backup.name}."
-            ) from restore_exc
+                f"Could not safely apply staged patch: {exc}. "
+                f"Original backup retained at {backup.name}."
+            ) from exc
 
-        raise RuntimeError(
-            f"Could not apply patch: {exc}. Original restored; "
-            f"backup retained at {backup.name}."
-        ) from exc
-
-    # Run tests in the sandbox.
-    try:
-        try:
-            from app.sandbox import run_pytest_sandbox
-        except ImportError:
-            from sandbox import run_pytest_sandbox
-
-        sandbox_result = run_pytest_sandbox(
-            project_root or _project_root()
-        )
-
-        if sandbox_result.status != "passed":
-            raise RuntimeError(
-                f"Tests failed: Sandbox tests did not pass: "
-                f"{sandbox_result.status}; {sandbox_result.message}\n"
-                f"{sandbox_result.stdout}\n"
-                f"{sandbox_result.stderr}"
-            )
-
-    except Exception as exc:
-        # Restore the original file whenever sandbox execution fails.
-        try:
-            target.write_text(original, encoding="utf-8")
-        except OSError as restore_exc:
-            raise RuntimeError(
-                f"CRITICAL: sandbox tests failed ({exc}) and rollback "
-                f"failed ({restore_exc}). Restore {backup.name} manually."
-            ) from restore_exc
-
-        raise RuntimeError(
-            f"{exc}. Original restored; "
-            f"backup retained at {backup.name}."
-        ) from exc
+    except Exception:
+        raise
 
     return (
-        "SUCCESS: patch applied and all tests passed. "
+        "SUCCESS: staged sandbox tests passed and patch was applied. "
         f"Original backup retained at {backup.name}."
     )
+
 
 
 

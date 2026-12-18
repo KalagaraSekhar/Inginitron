@@ -4,8 +4,9 @@ from dotenv import load_dotenv
 
 load_dotenv(override=False)
 
-ACCESS_TOKEN_MINUTES = int(os.getenv("ACCESS_TOKEN_MINUTES", "10"))
+ACCESS_TOKEN_MINUTES = int(os.getenv("ACCESS_TOKEN_MINUTES", "15"))
 REFRESH_TOKEN_DAYS = int(os.getenv("REFRESH_TOKEN_DAYS", "30"))
+SESSION_INACTIVITY_DAYS = int(os.getenv("SESSION_INACTIVITY_DAYS", "7"))
 COOKIE_NAME = os.getenv("AUTH_COOKIE_NAME", "devpilot_refresh")
 COOKIE_SECURE = os.getenv("AUTH_COOKIE_SECURE", "false").lower() == "true"
 COOKIE_SAMESITE = os.getenv("AUTH_COOKIE_SAMESITE", "strict").lower()

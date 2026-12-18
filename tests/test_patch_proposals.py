@@ -71,23 +71,25 @@ def test_approved_patch_creates_backup_and_applies(
     assert backup.read_text(encoding="utf-8") == original
 
 
-def test_failed_tests_restore_original_file(
+def test_failed_staged_tests_leave_original_unchanged_without_backup(
     tmp_path, monkeypatch
 ):
     target, original, _ = prepare_patch_test(
         tmp_path, monkeypatch
     )
+
     monkeypatch.setattr("builtins.input", lambda _: "YES")
+
     monkeypatch.setattr(
-    "app.sandbox.run_pytest_sandbox",
-    lambda *args, **kwargs: SimpleNamespace(
-        status="failed",
-        returncode=1,
-        stdout="1 failed",
-        stderr="",
-        message="Sandbox tests failed",
-    ),
-)
+        "app.sandbox.run_pytest_sandbox",
+        lambda *args, **kwargs: SimpleNamespace(
+            status="failed",
+            returncode=1,
+            stdout="1 failed",
+            stderr="",
+            message="Sandbox tests failed",
+        ),
+    )
 
     result = patches.propose_and_apply(
         "demo.py", "Update the value"
@@ -95,9 +97,10 @@ def test_failed_tests_restore_original_file(
 
     backup = target.with_name("demo.py.devpilot.bak")
 
-    assert "Tests failed" in result
+    assert "Staged tests failed" in result
+    assert "Original workspace was not modified" in result
     assert target.read_text(encoding="utf-8") == original
-    assert backup.read_text(encoding="utf-8") == original
+    assert not backup.exists()
 
 
 def test_existing_backup_is_not_overwritten(

@@ -1,9 +1,6 @@
 /* Brand */
-.mark { flex: none; color: var(--text); }
-.mark-ring { transform-origin: 24px 24px; }
-.mark-active .mark-ring { animation: spin 1.8s linear infinite; }
-.brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); }
-.brand-name { font-size: 0.9375rem; font-weight: 700; letter-spacing: 0.05em; }
+.mark { flex: none; overflow: visible; color: var(--text); }
+.avatar { display: grid; flex: none; place-items: center; border: 1px solid var(--line-strong); border-radius: 30%; background: var(--selected); color: var(--text); font-weight: 680; letter-spacing: 0.01em; line-height: 1; }
 
 /* Buttons */
 .btn {
@@ -21,6 +18,7 @@
 .btn-ghost:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
 .btn-danger { border-color: var(--line-strong); background: none; color: var(--danger); }
 .btn-danger:hover:not(:disabled) { border-color: var(--danger); background: var(--danger-bg); }
+.btn:active:not(:disabled) { translate: 0 1px; }
 .dialog .btn-danger { border-color: transparent; background: var(--danger-solid); color: #fff; }
 .btn:disabled { opacity: 0.5; }
 .btn[aria-busy="true"] { opacity: 0.8; }
@@ -76,7 +74,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 
 /* Tabs and segmented control */
 .tabs { display: flex; gap: var(--space-5); overflow-x: auto; border-block-end: 1px solid var(--line); scrollbar-width: none; }
-.tabs button { flex: none; margin-block-end: -1px; padding: 8px 1px 9px; border: 0; border-block-end: 2px solid transparent; background: none; color: var(--text-2); font-weight: 560; }
+.tabs button { flex: none; margin-block-end: -1px; padding: 8px 1px 9px; border: 0; border-block-end: 2px solid transparent; background: none; color: var(--text-2); font-weight: 560; transition: color var(--ease), border-color var(--ease); }
 .tabs button:hover { color: var(--text); }
 .tabs button[aria-selected="true"] { border-color: var(--engineer); color: var(--text); }
 .tabs button:focus-visible { outline-offset: -2px; }
@@ -191,7 +189,7 @@ dialog::backdrop { background: var(--scrim); }
 .md ul { list-style: disc; } .md ol { list-style: decimal; }
 .md li + li { margin-block-start: 4px; }
 .md li::marker { color: var(--text-3); }
-.md blockquote { margin: 0; padding-inline-start: 14px; border-inline-start: 2px solid var(--line-strong); color: var(--text-2); }
+.md blockquote { margin-inline: 0; margin-block-end: 0; padding-inline-start: 14px; border-inline-start: 2px solid var(--line-strong); color: var(--text-2); }
 .md hr { height: 1px; border: 0; background: var(--line); }
 .code-block { overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--chrome); }
 [data-theme="light"] .code-block { background: var(--surface); }
@@ -214,3 +212,25 @@ dialog::backdrop { background: var(--scrim); }
 .diff-code.remove { background: var(--diff-remove); } .diff-code.remove i { color: var(--danger); }
 .diff-code.blank { background: var(--surface); }
 .diff-hunk td { padding: 4px 12px; background: var(--surface-2); color: var(--text-3); }
+
+.cited { text-decoration: none; }
+.cited code { color: var(--link); }
+.cited:hover code { text-decoration: underline; text-underline-offset: 3px; }
+
+/* A whole file */
+.source { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); max-height: 66vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--chrome); font-size: var(--text-sm); line-height: 1.65; }
+[data-theme="light"] .source { background: var(--surface); }
+.source pre { padding: 10px 14px; tab-size: 4; }
+.source > pre:not(.source-lines) { overflow: visible; }
+.source-lines { position: sticky; inset-inline-start: 0; z-index: 1; border-inline-end: 1px solid var(--line); background: inherit; color: var(--text-3); text-align: end; user-select: none; }
+.source-copy { position: absolute; inset: 6px 8px auto auto; border-radius: var(--radius-md); background: var(--surface); }
+
+/* Progress, disclosures */
+.working { display: flex; align-items: center; gap: 14px; padding: 13px 16px; border-radius: var(--radius-md); background: var(--surface); }
+.working > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.working p { color: var(--text-2); }
+.disclosure > summary { padding-block: 8px; color: var(--text-2); font-weight: 560; }
+.disclosure > summary:hover { color: var(--text); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.actions:empty { display: none; }
+.stack { display: grid; gap: var(--space-6); min-width: 0; }

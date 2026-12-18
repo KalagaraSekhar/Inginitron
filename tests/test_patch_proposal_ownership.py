@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
-
+from app.auth.dependencies import get_patch_auth_context
 from app import desktop_api
 from app import patch_proposals as patches
 from app.auth.dependencies import get_current_user
@@ -115,14 +115,19 @@ def test_patch_api_passes_authenticated_owner_to_proposal_functions(
 
     current_user = {"id": "user-a"}
 
-    desktop_api.app.dependency_overrides[get_current_user] = (
-        lambda: SimpleNamespace(id=current_user["id"])
+    desktop_api.app.dependency_overrides[get_patch_auth_context] = (
+    lambda: (
+        None,
+        SimpleNamespace(id=current_user["id"]),
     )
+)
 
-    # The mocked execution-context function does not need a real DB session.
-    desktop_api.app.dependency_overrides[desktop_api.get_db] = (
-        lambda: None
+    desktop_api.app.dependency_overrides[get_patch_auth_context] = (
+    lambda: (
+        None,
+        SimpleNamespace(id=current_user["id"]),
     )
+)
 
     client = TestClient(desktop_api.app)
 
@@ -184,12 +189,11 @@ def test_patch_api_passes_authenticated_owner_to_proposal_functions(
 
     finally:
         desktop_api.app.dependency_overrides.pop(
-            get_current_user, None
+        get_patch_auth_context, None
         )
         desktop_api.app.dependency_overrides.pop(
             desktop_api.get_db, None
         )
-
 
 @pytest.mark.parametrize(
     ("path", "payload"),

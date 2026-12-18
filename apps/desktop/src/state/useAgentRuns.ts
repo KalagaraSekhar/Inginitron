@@ -1,11 +1,12 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import axios from "axios";
 import {
   createConversation, deleteConversation as deleteRequest, listConversations, postChat,
   renameConversation as renameRequest, type Conversation,
 } from "../api/conversations";
 import { errorMessage, serverResponded } from "../api/errors";
-import { ANALYSES, analysisTitle, isAnalysis, type AnalysisKind } from "../lib/analyses";
-import { parseRoute } from "../lib/router";
+import { AGENT_TASKS, analysisTitle, isAnalysis, type AgentTask } from "../lib/analyses";
+import { currentPage } from "../lib/router";
 import { readString, writeString } from "../lib/storage";
 import { useResource } from "../lib/useResource";
 import type { Run, ToastTone } from "./workspace";
@@ -18,6 +19,12 @@ export function useAgentRuns(userId: string, projectId: string | null, notify: (
   // undefined: nothing chosen yet, fall back to the last one. null: a new, unsent chat.
   const [chosen, setChosen] = useState<Record<string, string | null>>({});
   const [runs, setRuns] = useState<Run[]>([]);
+  const requests = useRef(new Map<string, AbortController>());
+
+  useEffect(() => {
+    const open = requests.current;
+    return () => open.forEach((request) => request.abort());
+  }, []);
 
   const items = conversations.data ?? [];
   const chats = items.filter((item) => !isAnalysis(item.title));
@@ -38,15 +45,21 @@ export function useAgentRuns(userId: string, projectId: string | null, notify: (
 
   async function execute(conversation: Conversation, project: string, kind: Run["kind"], label: string, prompt: string) {
     const id = crypto.randomUUID();
+    const request = new AbortController();
+    requests.current.set(id, request);
     setRuns((current) => [{
       id, kind, label, prompt, projectId: project, conversationId: conversation.id, baseline: conversation.message_count,
-      startedAt: Date.now(), finishedAt: null, status: "running", reply: "", error: "",
+      startedAt: Date.now(), finishedAt: null, status: "running", reply: "", error: "", specialists: [], tools: [],
     }, ...current]);
     try {
-      const reply = await postChat(project, conversation.session_id, prompt);
-      patchRun(id, { status: "completed", reply: reply || "The agent returned an empty reply.", finishedAt: Date.now() });
+      const { reply, specialists, tools } = await postChat(project, conversation.session_id, prompt, request.signal);
+      patchRun(id, { status: "completed", reply: reply || "The agent returned an empty reply.", specialists, tools, finishedAt: Date.now() });
       return true;
     } catch (error) {
+      if (axios.isCancel(error)) {
+        patchRun(id, { status: "stopped", finishedAt: Date.now(), error: "You stopped waiting. The server can't cancel a request, so the reply may still be saved to this conversation." });
+        return false;
+      }
       const known = serverResponded(error);
       const message = errorMessage(error, "The agent could not complete this request.") +
         (known ? "" : " The server may still be working on it; refresh the conversation before sending again.");
@@ -55,6 +68,7 @@ export function useAgentRuns(userId: string, projectId: string | null, notify: (
       if (known && kind !== "chat") await deleteRequest(conversation.id).catch(() => undefined);
       return false;
     } finally {
+      requests.current.delete(id);
       conversations.reload();
     }
   }
@@ -72,17 +86,14 @@ export function useAgentRuns(userId: string, projectId: string | null, notify: (
     void execute(conversation, projectId, "chat", name, text);
   }
 
-  async function runAnalysis(kind: AnalysisKind, target = "") {
-    if (!projectId || runs.some((run) => run.kind === kind && run.projectId === projectId && run.status === "running")) return;
-    const { title, prompt } = ANALYSES[kind];
+  async function runAgentTask(task: AgentTask) {
+    if (!projectId || runs.some((run) => run.kind === task && run.projectId === projectId && run.status === "running")) return;
+    const { title, prompt } = AGENT_TASKS[task];
     try {
-      const conversation = await createConversation(projectId, analysisTitle(kind, target));
-      const label = target ? `${title}: ${target}` : title;
-      const ok = await execute(conversation, projectId, kind, label, prompt(target));
-      // The analysis pages show their own progress and result.
-      if (!["repository", "quality"].includes(parseRoute(window.location.hash).page)) {
-        notify(ok ? "info" : "error", ok ? `${label}: reply received.` : `${label} failed. Open the page for details.`);
-      }
+      const conversation = await createConversation(projectId, analysisTitle(task));
+      const ok = await execute(conversation, projectId, task, title, prompt);
+      // These pages show their own progress and result.
+      if (!["architecture", "review"].includes(currentPage())) notify(ok ? "info" : "error", ok ? `${title} is ready.` : `${title} failed.`);
     } catch (error) {
       notify("error", errorMessage(error, `${title} could not be started.`));
     }
@@ -104,7 +115,8 @@ export function useAgentRuns(userId: string, projectId: string | null, notify: (
 
   return {
     conversations, conversationId, openConversation, renameConversation, deleteConversation,
-    runs, sendMessage, runAnalysis,
+    runs, sendMessage, runAgentTask,
+    stopWaiting: (id: string) => requests.current.get(id)?.abort(),
     dismissRun: (id: string) => setRuns((current) => current.filter((run) => run.id !== id)),
   };
 }

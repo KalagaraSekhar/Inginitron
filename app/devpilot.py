@@ -17,6 +17,11 @@ except ImportError:
     from agents import Orchestrator
 
 try:
+    from .agents.trace import trace_specialists, trace_tool
+except ImportError:
+    from agents.trace import trace_specialists, trace_tool
+
+try:
     from .sandbox import run_pytest_sandbox
 except ImportError:
     from sandbox import run_pytest_sandbox
@@ -1683,24 +1688,32 @@ def _run_agent_in_context(messages, execution_context=None):
         .replace(",", "")
     )
 
+    
     simple_greetings = {
         "hi",
         "hello",
         "hey",
+        "hi inginitron",
+        "hello inginitron",
+        "hey inginitron",
         "hi devpilot",
         "hello devpilot",
         "hey devpilot",
         "hi devpilot what can you help me with",
         "hello devpilot what can you help me with",
         "hey devpilot what can you help me with",
+        "hi inginitron what can you help me with",
+        "hello inginitron what can you help me with",
+        "hey inginitron what can you help me with",
         "what can you help me with",
     }
 
     if normalized_message in simple_greetings:
         return (
-            "Hi! I'm DevPilot, your local AI coding assistant. "
-            "I can help you explore your project, search and explain "
-            "code, run tests, investigate bugs, and propose fixes. "
+            "Hi! I'm INGINITRON, your intelligent engineering assistant. "
+            "I help you understand repositories, analyze code, "
+            "coordinate specialist agents, investigate bugs, "
+            "run tests, and propose safe engineering improvements. "
             "What would you like to work on?"
         )
 
@@ -1726,6 +1739,14 @@ def _run_agent_in_context(messages, execution_context=None):
     # --------------------------------------------------------
     orchestration = Orchestrator()
     specialist = orchestration.get_guidance(latest_user_message)
+
+    # Record the specialists already selected by get_guidance().
+    # Do not call plan_task() again: get_guidance() performs that planning.
+    trace_specialists([
+        name
+        for name in specialist.agent_name.split("+")
+        if name
+    ])
 
     print(
         f"[DevPilot specialist: {specialist.agent_name}]",
@@ -1796,6 +1817,7 @@ def _run_agent_in_context(messages, execution_context=None):
                     flush=True,
                 )
                 gemini_tool_state["executed"] = True
+                trace_tool(function.__name__)
                 return function(*args, **kwargs)
             return tracked
 
@@ -1806,6 +1828,7 @@ def _run_agent_in_context(messages, execution_context=None):
 
         def tracked_mcp_execution(name, arguments):
             gemini_tool_state["executed"] = True
+            trace_tool(name)
             return execute_mcp_tool(name, arguments)
 
         try:
@@ -2153,6 +2176,14 @@ def _run_agent_in_context(messages, execution_context=None):
                 )
                 continue
 
+            # Ollama may append "_tool" to registered Python function names.
+            registered_name = str(tool_name).removesuffix("_tool")
+            if (
+                tool_name not in AVAILABLE_TOOLS
+                and registered_name in AVAILABLE_TOOLS
+            ):
+                tool_name = registered_name
+
             print(
                 f"\n[DevPilot -> Tool: {tool_name}]",
                 flush=True,
@@ -2239,6 +2270,7 @@ def _run_agent_in_context(messages, execution_context=None):
             # Execute MCP or built-in tool
             # -----------------------------------------------
             if tool_name in mcp_tool_names:
+                trace_tool(tool_name)
                 try:
                     result = execute_mcp_tool(
                         tool_name,
@@ -2269,6 +2301,7 @@ def _run_agent_in_context(messages, execution_context=None):
                         }
 
                         
+                        trace_tool(tool_name)
                         tool_function_start = time.perf_counter()
 
                         result = function_to_call(

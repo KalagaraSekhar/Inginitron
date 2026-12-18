@@ -68,7 +68,7 @@ def test_normalizes_whitespace_and_hash_is_stable():
 
 
 def test_rejects_empty_short_long_and_secret_content():
-    for text in ("", "too short", "x" * 1201, "api_key=supersecretvalue123 is configured in this project"):
+    for text in ("", "too short", "x" * 1201, "api_key=supersecretvalue123 is configured in this project","The database password is TEST_SECRET_12345.",):
         with pytest.raises(MemoryValidationError):
             normalize_content(text)
 

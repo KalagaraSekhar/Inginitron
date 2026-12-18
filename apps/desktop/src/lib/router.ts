@@ -1,27 +1,16 @@
 import { useSyncExternalStore } from "react";
+import { parseRoute, type Page, type Route } from "./routes";
 
-export const PAGES = [
-  "overview", "projects", "repository", "memory", "workspace", "conversations",
-  "agents", "quality", "patches", "activity", "settings",
-] as const;
-export type Page = (typeof PAGES)[number];
-export type Route = { page: Page; parts: string[] };
+export { parseRoute, type Page, type Route } from "./routes";
 
 const subscribe = (notify: () => void) => {
   window.addEventListener("hashchange", notify);
   return () => window.removeEventListener("hashchange", notify);
 };
 
-export function parseRoute(hash: string): Route {
-  const [page, ...parts] = hash.replace(/^#\/?/, "").split("/").filter(Boolean).map((part) => {
-    try { return decodeURIComponent(part); } catch { return part; }
-  });
-  return (PAGES as readonly string[]).includes(page) ? { page: page as Page, parts } : { page: "overview", parts: [] };
-}
-
-export function useRoute(): Route {
-  return parseRoute(useSyncExternalStore(subscribe, () => window.location.hash));
-}
+export const useHash = () => useSyncExternalStore(subscribe, () => window.location.hash);
+export const useRoute = (): Route => parseRoute(useHash());
+export const currentPage = (): Page => parseRoute(window.location.hash).page;
 
 export function href(page: Page, ...parts: string[]): string {
   return `#/${[page, ...parts.map(encodeURIComponent)].join("/")}`;

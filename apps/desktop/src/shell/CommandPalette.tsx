@@ -29,14 +29,14 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
     const commands: Command[] = [
       { id: "new", group: "Actions", label: "Start a new chat", icon: Plus, run: () => { openConversation(null); navigate("workspace"); } },
       { id: "theme", group: "Actions", label: `Switch to ${preferences.theme === "light" ? "dark" : "light"} theme`, icon: SunMoon, run: () => setPreference("theme", preferences.theme === "light" ? "dark" : "light") },
-      ...NAV_ENTRIES.map((entry) => ({ id: entry.page, group: "Go to", label: entry.label, icon: entry.icon, run: () => navigate(entry.page) })),
+      ...NAV_ENTRIES.map((entry) => ({ id: `${entry.page}/${entry.part ?? ""}`, group: "Go to", label: entry.label, icon: entry.icon, run: () => navigate(entry.page, ...(entry.part ? [entry.part] : [])) })),
       ...projects.filter((item) => item.id !== project?.id).map((item) => ({ id: item.id, group: "Switch project", label: item.name, icon: Folder, run: () => selectProject(item.id) })),
       ...(conversations.data ?? []).filter((item) => !isAnalysis(item.title)).map((item) => ({
         id: item.id, group: "Conversations", label: displayTitle(item.title), detail: plainPreview(item.preview), icon: MessageSquare,
         run: () => { openConversation(item.id); navigate("workspace"); },
       })),
       ...(needle ? (tree.data?.items ?? []).filter((item) => item.kind === "file").map((item) => ({
-        id: item.path, group: "Files", label: item.path, icon: FileCode2, run: () => navigate("repository", "files", item.path),
+        id: item.path, group: "Files", label: item.path, icon: FileCode2, run: () => navigate("files", item.path),
       })) : []),
     ];
     const seen = new Map<string, number>();
