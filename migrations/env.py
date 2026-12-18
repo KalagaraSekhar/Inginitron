@@ -5,6 +5,7 @@ from dotenv import load_dotenv
 from sqlalchemy import engine_from_config
 from sqlalchemy import pool
 import app.memory.models
+import app.conversations
 from alembic import context
 
 from app.auth.database import Base
