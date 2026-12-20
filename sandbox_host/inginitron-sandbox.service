@@ -1,0 +1,31 @@
+[Unit]
+Description=INGINITRON Private Sandbox API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=inginitron-sandbox
+WorkingDirectory=/opt/inginitron/current
+EnvironmentFile=/etc/inginitron-sandbox.env
+Environment=TMPDIR=/var/lib/inginitron-sandbox/tmp
+Environment=HOME=/var/lib/inginitron-sandbox/home
+Environment=DOCKER_HOST=unix:///run/user/%U/docker.sock
+ExecStart=/opt/inginitron/venv/bin/python -m sandbox_host.run
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ReadWritePaths=/var/lib/inginitron-sandbox
+ReadOnlyPaths=/etc/inginitron-sandbox/tls
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

@@ -13,23 +13,45 @@ from app.auth.security import hash_refresh_token
 
 @pytest.fixture
 def client(monkeypatch):
-    monkeypatch.setenv("JWT_SECRET_KEY", "unit-test-secret-key-long-enough-for-hs256-123456")
+    monkeypatch.setenv(
+        "JWT_SECRET_KEY",
+        "unit-test-secret-key-long-enough-for-hs256-123456",
+    )
     monkeypatch.setenv("AUTH_COOKIE_SECURE", "false")
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    factory = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    factory = sessionmaker(
+        bind=engine,
+        autoflush=False,
+        autocommit=False,
+    )
     Base.metadata.create_all(engine)
+
     def override_db():
         db = factory()
         try:
             yield db
         finally:
             db.close()
+
+    previous_override = app.dependency_overrides.get(get_db)
     app.dependency_overrides[get_db] = override_db
-    with TestClient(app) as c:
-        yield c
-    app.dependency_overrides.clear()
-    Base.metadata.drop_all(engine)
-    engine.dispose()
+
+    try:
+        with TestClient(app) as c:
+            yield c
+    finally:
+        if previous_override is None:
+            app.dependency_overrides.pop(get_db, None)
+        else:
+            app.dependency_overrides[get_db] = previous_override
+
+        Base.metadata.drop_all(engine)
+        engine.dispose()
 
 def register(c):
     return c.post("/api/auth/register", json={"email": "sekhar@example.com", "password": "StrongPassphrase!2026"})
@@ -186,3 +208,70 @@ def test_refresh_token_reuse_revokes_entire_family(client):
     )
 
     assert protected.status_code == 401
+
+def test_cors_preflight_allows_configured_local_frontend(client):
+    response = client.options(
+        "/api/auth/refresh",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert response.headers["access-control-allow-credentials"] == "true"
+
+
+def test_cors_preflight_does_not_allow_untrusted_origin(client):
+    response = client.options(
+        "/api/auth/refresh",
+        headers={
+            "Origin": "https://untrusted.example",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+
+    assert response.status_code == 400
+    assert "access-control-allow-origin" not in response.headers
+
+
+def test_refresh_cookie_is_http_only_and_scoped_to_auth_routes(client):
+    assert register(client).status_code == 201
+
+    response = login(client)
+
+    assert response.status_code == 200
+    set_cookie = response.headers["set-cookie"].lower()
+    assert "httponly" in set_cookie
+    assert "path=/api/auth" in set_cookie
+    assert "samesite=strict" in set_cookie
+
+
+def test_cross_site_cookie_refresh_rejects_untrusted_origin(client, monkeypatch):
+    monkeypatch.setattr("app.desktop_api.COOKIE_SAMESITE", "none")
+    client.cookies.set(COOKIE_NAME, "dummy-refresh-cookie", path="/api/auth")
+
+    response = client.post(
+        "/api/auth/refresh",
+        headers={"Origin": "https://untrusted.example"},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Request origin is not allowed."
+
+
+def test_cross_site_cookie_refresh_allows_configured_origin_to_reach_auth(client, monkeypatch):
+    monkeypatch.setattr("app.desktop_api.COOKIE_SAMESITE", "none")
+    client.cookies.set(COOKIE_NAME, "dummy-refresh-cookie", path="/api/auth")
+
+    response = client.post(
+        "/api/auth/refresh",
+        headers={"Origin": "http://localhost:5173"},
+    )
+
+    # The origin guard allows this request through; the dummy token is then
+    # rejected by the normal refresh-token validation.
+    assert response.status_code == 401

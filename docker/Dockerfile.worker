@@ -1,0 +1,16 @@
+FROM python:3.13-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+WORKDIR /srv/inginitron
+
+COPY requirements.txt ./requirements.txt
+RUN python -m pip install --no-cache-dir -r requirements.txt
+
+COPY app ./app
+COPY mcp_server ./mcp_server
+COPY migrations ./migrations
+COPY alembic.ini ./alembic.ini
+COPY scripts/scalability_worker.py ./scripts/scalability_worker.py
+
+CMD ["python", "-m", "scripts.scalability_worker"]

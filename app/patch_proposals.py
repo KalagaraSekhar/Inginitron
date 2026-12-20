@@ -487,6 +487,7 @@ def prepare_patch_data(
     *,
     user_id: str | None = None,
     execution_context=None,
+    db=None,
 ) -> dict:
     """Prepare a validated proposal without modifying the target file.
 
@@ -528,8 +529,12 @@ def prepare_patch_data(
         "expires_at": time.time() + PATCH_APPROVAL_TTL_SECONDS,
     }
 
-    with _PENDING_PATCHES_LOCK:
-        _PENDING_PATCHES[token] = proposal
+    if db is not None and user_id and proposal.get("project_id") and proposal.get("workspace_key"):
+        from app.scalability.patch_store import store_pending_patch
+        store_pending_patch(db, token, proposal)
+    else:
+        with _PENDING_PATCHES_LOCK:
+            _PENDING_PATCHES[token] = proposal
 
     return {
         "proposal_id": token,
@@ -545,11 +550,18 @@ def cancel_patch_data(
     *,
     user_id: str | None = None,
     execution_context=None,
+    db=None,
 ) -> bool:
     """Cancel a pending proposal only for its owning user and session."""
+    if db is not None and execution_context is not None and user_id:
+        from app.scalability.patch_store import cancel_pending_patch
+        return cancel_pending_patch(
+            db, proposal_id, session_id, user_id,
+            execution_context.project_id, execution_context.workspace_key,
+        )
+
     with _PENDING_PATCHES_LOCK:
         proposal = _PENDING_PATCHES.get(proposal_id)
-
         if (
             proposal is None
             or proposal["session_id"] != session_id
@@ -557,7 +569,6 @@ def cancel_patch_data(
             or (execution_context is not None and (proposal.get("project_id") != execution_context.project_id or proposal.get("workspace_key") != execution_context.workspace_key))
         ):
             return False
-
         del _PENDING_PATCHES[proposal_id]
         return True
 
@@ -568,22 +579,30 @@ def apply_approved_patch_data(
     *,
     user_id: str | None = None,
     execution_context=None,
+    db=None,
 ) -> str:
     """Apply the exact pending proposal after owner-verified approval."""
     # Check and consume the proposal atomically. A different user or session
     # cannot consume it, and concurrent approvals cannot both apply it.
-    with _PENDING_PATCHES_LOCK:
-        proposal = _PENDING_PATCHES.get(proposal_id)
-
-        if (
-            proposal is None
-            or proposal["session_id"] != session_id
-            or proposal.get("user_id") != user_id
-            or (execution_context is not None and (proposal.get("project_id") != execution_context.project_id or proposal.get("workspace_key") != execution_context.workspace_key))
-        ):
+    if db is not None and execution_context is not None and user_id:
+        from app.scalability.patch_store import take_pending_patch
+        proposal = take_pending_patch(
+            db, proposal_id, session_id, user_id,
+            execution_context.project_id, execution_context.workspace_key,
+        )
+        if proposal is None:
             raise ValueError("Proposal not found or not authorized.")
-
-        del _PENDING_PATCHES[proposal_id]
+    else:
+        with _PENDING_PATCHES_LOCK:
+            proposal = _PENDING_PATCHES.get(proposal_id)
+            if (
+                proposal is None
+                or proposal["session_id"] != session_id
+                or proposal.get("user_id") != user_id
+                or (execution_context is not None and (proposal.get("project_id") != execution_context.project_id or proposal.get("workspace_key") != execution_context.workspace_key))
+            ):
+                raise ValueError("Proposal not found or not authorized.")
+            del _PENDING_PATCHES[proposal_id]
 
     if time.time() > proposal["expires_at"]:
         raise ValueError("Proposal expired. Generate a new proposal.")

@@ -25,9 +25,8 @@ export function WorkspaceProvider({ user, onUserChange, onSignOut, children }: P
   const projectState = useProjects(user.id, notify);
   const projectId = projectState.project?.id ?? null;
   const agentState = useAgentRuns(user.id, projectId, notify);
-  const { clearChecks, ...checkState } = useChecks(user.id, projectId, notify);
-  const patchState = usePatches(user.id, projectId, notify, clearChecks);
-
+  const checkState = useChecks(user.id, projectId, notify);
+  const patchState = usePatches(user.id, projectId, notify);
   // Drafts belong to a project, so switching project never leaks file references.
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [patchDrafts, setPatchDrafts] = useState<Record<string, PatchDraft>>({});

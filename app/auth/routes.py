@@ -88,7 +88,12 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
 
 @router.post("/login", response_model=TokenResponse | MfaChallengeResponse)
 def login(payload: LoginRequest, response: Response, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == payload.email).one_or_none()
+    user = (
+    db.query(User)
+    .filter(User.email == payload.email)
+    .with_for_update()
+    .one_or_none()
+)
     if user is None or not user.is_active or not verify_password(payload.password, user.password_hash):
         raise HTTPException(401, "Invalid email or password.", headers={"WWW-Authenticate": "Bearer"})
     if user.mfa_enabled:

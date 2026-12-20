@@ -1631,19 +1631,31 @@ def classify_request_intent(message: str) -> str:
 # AGENT LOOP
 # ============================================================
 
-def run_agent(messages, execution_context=None):
-    """Run DevPilot with request-local project context; CLI callers remain compatible."""
+try:
+    from .agent_cancellation import AgentExecutionCancelled, check_agent_cancellation
+except ImportError:
+    from agent_cancellation import AgentExecutionCancelled, check_agent_cancellation
+
+
+def _check_agent_cancellation(cancellation_event):
+    check_agent_cancellation(cancellation_event)
+
+
+def run_agent(messages, execution_context=None, cancellation_event=None):
+    """Run DevPilot with request-local context and optional cooperative cancellation."""
+    _check_agent_cancellation(cancellation_event)
     if execution_context is None:
-        return _run_agent_in_context(messages, None)
+        return _run_agent_in_context(messages, None, cancellation_event)
     try:
         from app.projects.execution_context import use_execution_context
     except ImportError:
         from projects.execution_context import use_execution_context
     with use_execution_context(execution_context):
-        return _run_agent_in_context(messages, execution_context)
+        return _run_agent_in_context(messages, execution_context, cancellation_event)
 
-def _run_agent_in_context(messages, execution_context=None):
+def _run_agent_in_context(messages, execution_context=None, cancellation_event=None):
     """Internal agent loop. Context is isolated with ContextVar, never a mutable root global."""
+    _check_agent_cancellation(cancellation_event)
 
     tool_round = 0
     previous_tool_calls = set()
@@ -1812,6 +1824,7 @@ def _run_agent_in_context(messages, execution_context=None):
         def track_tool_execution(function):
             @wraps(function)
             def tracked(*args, **kwargs):
+                _check_agent_cancellation(cancellation_event)
                 print(
                     f"[DevPilot debug] Gemini executing tool: {function.__name__}",
                     flush=True,
@@ -1827,11 +1840,13 @@ def _run_agent_in_context(messages, execution_context=None):
         }
 
         def tracked_mcp_execution(name, arguments):
+            _check_agent_cancellation(cancellation_event)
             gemini_tool_state["executed"] = True
             trace_tool(name)
             return execute_mcp_tool(name, arguments)
 
         try:
+            _check_agent_cancellation(cancellation_event)
             print(
                 "[DevPilot] Attempting Gemini request...",
                 flush=True,
@@ -1843,6 +1858,7 @@ def _run_agent_in_context(messages, execution_context=None):
                 execute_mcp_tool=tracked_mcp_execution,
                 max_tool_rounds=MAX_TOOL_ROUNDS,
             )
+            _check_agent_cancellation(cancellation_event)
 
             print(
                 "[DevPilot debug] Gemini response:",
@@ -1854,6 +1870,7 @@ def _run_agent_in_context(messages, execution_context=None):
 
         
         except Exception as error:
+            _check_agent_cancellation(cancellation_event)
             print(
                 f"[DevPilot Gemini error] {error}",
                 flush=True,
@@ -1893,7 +1910,9 @@ def _run_agent_in_context(messages, execution_context=None):
                 flush=True,
             )
 
+            _check_agent_cancellation(cancellation_event)
             project_evidence = analyze_project()
+            _check_agent_cancellation(cancellation_event)
 
             print(
                 "[DevPilot evidence preview]\n",
@@ -1933,6 +1952,7 @@ def _run_agent_in_context(messages, execution_context=None):
                 },
             ]
 
+            _check_agent_cancellation(cancellation_event)
             summary_response = ollama.chat(
                 model=MODEL,
                 messages=summary_messages,
@@ -1941,6 +1961,7 @@ def _run_agent_in_context(messages, execution_context=None):
                     "num_predict": 350,
                 },
             )
+            _check_agent_cancellation(cancellation_event)
 
             summary = (
                 summary_response.message.content or ""
@@ -1955,6 +1976,7 @@ def _run_agent_in_context(messages, execution_context=None):
             )
 
         except Exception as error:
+            _check_agent_cancellation(cancellation_event)
             print(
                 f"[DevPilot analysis error] {error}",
                 flush=True,
@@ -1968,6 +1990,7 @@ def _run_agent_in_context(messages, execution_context=None):
     # Helper: generate a final answer without tools
     # --------------------------------------------------------
     def generate_final_answer(reason):
+        _check_agent_cancellation(cancellation_event)
         final_messages = list(request_messages)
         final_messages.append({
             "role": "system",
@@ -1990,6 +2013,7 @@ def _run_agent_in_context(messages, execution_context=None):
                     "num_predict": 256,
                 },
             )
+            _check_agent_cancellation(cancellation_event)
             print(
                 "[DevPilot] Final-answer inference completed.",
                 flush=True,
@@ -2008,6 +2032,7 @@ def _run_agent_in_context(messages, execution_context=None):
                 return answer
 
         except Exception as error:
+            _check_agent_cancellation(cancellation_event)
             print(
                 f"[DevPilot final-answer error] {error}",
                 flush=True,
@@ -2023,6 +2048,7 @@ def _run_agent_in_context(messages, execution_context=None):
     # Main agent loop
     # --------------------------------------------------------
     while True:
+        _check_agent_cancellation(cancellation_event)
         if tool_round >= MAX_TOOL_ROUNDS:
             print(
                 "[DevPilot warning] Maximum tool rounds reached.",
@@ -2070,6 +2096,7 @@ def _run_agent_in_context(messages, execution_context=None):
                 )
 
         except Exception as error:
+            _check_agent_cancellation(cancellation_event)
             print(
                 f"[DevPilot model error] {error}",
                 flush=True,
@@ -2079,6 +2106,7 @@ def _run_agent_in_context(messages, execution_context=None):
                 "a response. Check the backend terminal for details."
             )
 
+        _check_agent_cancellation(cancellation_event)
         print(
             f"[DevPilot timing] Model inference: "
             f"{time.perf_counter() - model_start:.3f}s",
@@ -2158,6 +2186,7 @@ def _run_agent_in_context(messages, execution_context=None):
         repeated_call_detected = False
 
         for tool_call in tool_calls:
+            _check_agent_cancellation(cancellation_event)
             # Extract tool name and arguments
             if hasattr(tool_call, "function"):
                 tool_name = tool_call.function.name
@@ -2324,6 +2353,7 @@ def _run_agent_in_context(messages, execution_context=None):
                         result = (
                             f"Tool execution error: {error}"
                         )
+            _check_agent_cancellation(cancellation_event)
             print(
             f"[DevPilot timing] Tool {tool_name}: "
             f"{time.perf_counter() - tool_start:.3f}s",

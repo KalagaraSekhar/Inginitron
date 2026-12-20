@@ -86,6 +86,7 @@ function Profile() {
 
   const [username, setUsername] = useState(user.username ?? "");
   const [fullName, setFullName] = useState(user.full_name ?? "");
+  const [editingUsername, setEditingUsername] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -99,10 +100,21 @@ function Profile() {
       : {}),
   };
 
-  const changed = Object.keys(changes).length > 0;
+  const changed =
+  name !== (user.username ?? "") ||
+  fullName.trim() !== (user.full_name ?? "");
+
+  function cancelUsernameEdit() {
+    setUsername(user.username ?? "");
+    setEditingUsername(false);
+    setError("");
+  }
 
   async function save(event: FormEvent) {
     event.preventDefault();
+
+    if (!changed || !name || problem) return;
+
     setBusy(true);
     setError("");
 
@@ -112,10 +124,13 @@ function Profile() {
       setUser(updated);
       setUsername(updated.username);
       setFullName(updated.full_name ?? "");
+      setEditingUsername(false);
 
-      notify("success", "Profile saved.");
+      notify("success", "Profile updated successfully.");
     } catch (caught) {
-      setError(errorMessage(caught, "Your profile could not be saved."));
+      setError(
+        errorMessage(caught, "Your profile could not be saved."),
+      );
     } finally {
       setBusy(false);
     }
@@ -142,22 +157,48 @@ function Profile() {
       >
         <Field
           label="Username"
-          error={problem}
-          hint="Shown across the app. 3 to 30 characters."
+          error={editingUsername ? problem : undefined}
+          hint="Your unique username, shown across INGINITRON. 3 to 30 characters."
         >
           {(ids) => (
             <Input
               {...ids}
               required
               maxLength={30}
+              minLength={3}
               autoCapitalize="none"
               spellCheck={false}
               autoComplete="username"
+              readOnly={!editingUsername || busy}
               value={username}
               onChange={(event) => setUsername(event.target.value)}
             />
           )}
         </Field>
+
+        {!editingUsername ? (
+          <div className="actions">
+            <Button
+              type="button"
+              onClick={() => {
+                setEditingUsername(true);
+                setError("");
+              }}
+            >
+              Edit username
+            </Button>
+          </div>
+        ) : (
+          <div className="actions">
+            <Button
+              type="button"
+              onClick={cancelUsernameEdit}
+              disabled={busy}
+            >
+              Cancel
+            </Button>
+          </div>
+        )}
 
         <Field label="Full name (optional)">
           {(ids) => (
@@ -175,7 +216,13 @@ function Profile() {
           label="Email address"
           hint="You sign in with this. It can't be changed here."
         >
-          {(ids) => <Input {...ids} readOnly value={user.email} />}
+          {(ids) => (
+            <Input
+              {...ids}
+              readOnly
+              value={user.email}
+            />
+          )}
         </Field>
 
         {error && <Notice tone="danger">{error}</Notice>}
@@ -185,7 +232,11 @@ function Profile() {
             type="submit"
             variant="primary"
             busy={busy}
-            disabled={!changed || !name || Boolean(problem)}
+            disabled={
+  busy ||
+  !changed ||
+  (editingUsername && Boolean(problem))
+}
           >
             Save profile
           </Button>
@@ -194,7 +245,6 @@ function Profile() {
     </>
   );
 }
-
 // --------------------------------------------------
 // ACCOUNT SECURITY + MFA
 // --------------------------------------------------

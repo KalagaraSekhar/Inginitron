@@ -1,98 +1,165 @@
-import { useEffect, useMemo, useState } from "react";
-import { Check, RotateCcw, X } from "lucide-react";
+
+import { useMemo, useState } from "react";
+import { RotateCcw, X } from "lucide-react";
 import { parseUnifiedDiff } from "../../lib/diff";
-import { baseName, duration, extensionOf, fullTime } from "../../lib/format";
+import { extensionOf } from "../../lib/format";
 import { useWorkspace, type Patch } from "../../state/workspace";
 import { CopyButton, DiffView } from "../../ui/code";
 import { Button, Segmented } from "../../ui/controls";
-import { ConfirmDialog, Elapsed, EvidenceMark, Notice, Status } from "../../ui/feedback";
-import { Mark } from "../../ui/Logo";
+import { ConfirmDialog, Notice, Status } from "../../ui/feedback";
 import { PATCH_STATUS } from "./status";
 
 export function PatchReview({ patch }: { patch: Patch }) {
-  const { preferences, setPreference, approve, reject, setPatchDraft } = useWorkspace();
-  const [confirming, setConfirming] = useState<"approve" | "reject" | null>(null);
-  const { added, removed } = useMemo(() => parseUnifiedDiff(patch.diff), [patch.diff]);
+  const { preferences, setPreference, reject, setPatchDraft } = useWorkspace();
+  const [confirmingReject, setConfirmingReject] = useState(false);
+
+  const { added, removed } = useMemo(
+    () => parseUnifiedDiff(patch.diff),
+    [patch.diff],
+  );
+
   const status = PATCH_STATUS[patch.status];
   const waiting = patch.status === "waiting";
-  const backup = `${baseName(patch.filePath)}.devpilot.bak`;
 
   return (
     <article className="review">
       <header className="review-head">
-        <div><h2 className="mono">{patch.filePath}</h2><p>{patch.issue}</p></div>
-        <Status tone={status.tone} pulse={status.pulse}>{status.label}</Status>
+        <div>
+          <h2 className="mono">{patch.filePath}</h2>
+          <p>{patch.issue}</p>
+        </div>
+        <Status tone={status.tone} pulse={status.pulse}>
+          {status.label}
+        </Status>
       </header>
-      <Outcome patch={patch} backup={backup} />
+
+     <Notice title="Manual application only">
+        INGINITRON generated this patch proposal without modifying your
+        project. Review the suggested changes and apply them yourself
+        in your local code editor.
+      </Notice>
+
       <div className="review-bar">
-        <span className="diffstat"><b className="add">+{added}</b> <b className="remove">−{removed}</b> in 1 file</span>
-        <EvidenceMark level={patch.status === "applied" ? "verified" : "agent"} label={patch.status === "applied" ? undefined : "AI proposal, not tested"} />
+        <span className="diffstat">
+          <b className="add">+{added}</b>{" "}
+          <b className="remove">−{removed}</b> in 1 file
+        </span>
+
         <span className="push" />
-        <Segmented label="Diff layout" value={preferences.diffView} onChange={(view) => setPreference("diffView", view)} items={[{ id: "unified", label: "Unified" }, { id: "split", label: "Split" }]} />
-        <CopyButton text={patch.diff} label="Copy diff" />
+
+        <Segmented
+          label="Diff layout"
+          value={preferences.diffView}
+          onChange={(view) => setPreference("diffView", view)}
+          items={[
+            { id: "unified", label: "Unified" },
+            { id: "split", label: "Split" },
+          ]}
+        />
+
+        <CopyButton text={patch.diff} label="Copy patch diff" />
       </div>
-      <DiffView diff={patch.diff} language={extensionOf(patch.filePath)} view={preferences.diffView} />
+
+      <DiffView
+        diff={patch.diff}
+        language={extensionOf(patch.filePath)}
+        view={preferences.diffView}
+      />
+
+      <section
+        className="panel"
+        style={{ padding: 20, marginTop: 20 }}
+      >
+        <h3>Apply this patch manually</h3>
+
+        <p>
+          Follow these instructions to apply the proposed changes
+          safely in your local project.
+        </p>
+
+        <ol className="steps">
+          <li>
+            Open your project in VS Code or your preferred editor.
+          </li>
+          <li>
+            Navigate to the file:
+            <p>
+              <code>{patch.filePath}</code>
+            </p>
+          </li>
+          <li>
+            Create a backup of the original file before editing.
+          </li>
+          <li>
+            Review the proposed diff displayed above.
+          </li>
+          <li>
+            Make the corresponding changes in the original file.
+          </li>
+          <li>
+            Save the file and inspect the final changes.
+          </li>
+          <li>
+            Run the relevant tests and verification commands
+            before committing your changes.
+          </li>
+        </ol>
+
+        <div style={{ marginTop: 16 }}>
+          <CopyButton text={patch.diff} label="Copy complete patch diff" />
+        </div>
+
+        <p className="fine" style={{ marginTop: 16 }}>
+          Important: This is an AI-generated proposal. Generating
+          and validating the diff does not establish that the
+          resulting code works. Verify the changes independently.
+        </p>
+      </section>
+
       {waiting && (
         <footer className="review-decide">
-          <Countdown expiresAt={patch.expiresAt} />
-          <Button icon={X} onClick={() => setConfirming("reject")}>Reject</Button>
-          <Button variant="primary" icon={Check} onClick={() => setConfirming("approve")}>Approve and apply</Button>
+          <Button
+            icon={X}
+            onClick={() => setConfirmingReject(true)}
+          >
+            Reject proposal
+          </Button>
         </footer>
       )}
-      {(patch.status === "expired" || patch.status === "not_applied" || patch.status === "rolled_back") && (
-        <footer className="review-decide"><Button icon={RotateCcw} onClick={() => setPatchDraft({ filePath: patch.filePath, issue: patch.issue })}>Copy details to the form</Button></footer>
+
+      {(patch.status === "expired" ||
+        patch.status === "not_applied" ||
+        patch.status === "rolled_back") && (
+        <footer className="review-decide">
+          <Button
+            icon={RotateCcw}
+            onClick={() =>
+              setPatchDraft({
+                filePath: patch.filePath,
+                issue: patch.issue,
+              })
+            }
+          >
+            Copy details to the form
+          </Button>
+        </footer>
       )}
-      {confirming === "approve" && waiting && (
-        <ConfirmDialog title="Apply this patch?" confirmLabel="Apply patch" onClose={() => setConfirming(null)} onConfirm={async () => { setConfirming(null); await approve(patch.id); }}>
-          <p>This changes <code>{patch.filePath}</code> in the project's workspace on the server.</p>
-          <ol className="steps"><li>The original is saved as <code>{backup}</code>.</li><li>The change is written and the test suite runs in the sandbox.</li><li>If the tests don't pass, the original file is restored.</li></ol>
-        </ConfirmDialog>
-      )}
-      {confirming === "reject" && waiting && (
-        <ConfirmDialog title="Reject this proposal?" confirmLabel="Reject proposal" danger onClose={() => setConfirming(null)} onConfirm={async () => { setConfirming(null); await reject(patch.id); }}>
-          The proposal is discarded and no files change. You can generate another one.
+
+      {confirmingReject && waiting && (
+        <ConfirmDialog
+          title="Reject this proposal?"
+          confirmLabel="Reject proposal"
+          danger
+          onClose={() => setConfirmingReject(false)}
+          onConfirm={async () => {
+            setConfirmingReject(false);
+            await reject(patch.id);
+          }}
+        >
+          The proposal will be discarded. No project files will
+          be modified. You can generate another proposal later.
         </ConfirmDialog>
       )}
     </article>
   );
-}
-
-function Countdown({ expiresAt }: { expiresAt: number }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  const left = expiresAt - now;
-  return <span className={`push tabular ${left < 60_000 ? "over" : "muted"}`}>Approval window closes in {duration(left)}</span>;
-}
-
-function Outcome({ patch, backup }: { patch: Patch; backup: string }) {
-  const resolved = patch.resolvedAt ? fullTime(patch.resolvedAt) : "";
-  const log = patch.message.length > 160 || patch.message.includes("\n");
-  const message = log ? <details className="outcome-log"><summary>Server output</summary><pre>{patch.message}</pre></details> : <p>{patch.message}</p>;
-  const facts = (tests: string, backupText: string, rollback: string) => (
-    <dl className="facts facts-inline"><div><dt>Sandbox tests</dt><dd>{tests}</dd></div><div><dt>Backup</dt><dd>{backupText}</dd></div><div><dt>Rollback</dt><dd>{rollback}</dd></div></dl>
-  );
-  switch (patch.status) {
-    case "applying":
-      return <div className="working" role="status"><Mark size={26} motion="busy" /><div><strong>Applying the patch and running the tests</strong><p><Elapsed since={patch.approvedAt ?? patch.createdAt} /> elapsed. Keep this window open to see the result.</p></div></div>;
-    case "applied":
-      return <Notice tone="success" title={`Applied ${resolved}`}>{facts("Passed", `${backup}, kept beside the file`, "Not needed")}<p>While that backup exists the server refuses another patch to this file. Remove or rename it on the server first.</p></Notice>;
-    case "rolled_back": {
-      const sandbox = /did not pass:\s*([\w -]+);/i.exec(patch.message)?.[1];
-      return <Notice tone="danger" title="Rolled back: the original file was restored">{facts(sandbox ? `Did not pass (${sandbox})` : "Did not finish", `${backup}, kept beside the file`, "Completed by the server")}{message}<p>Resolve the backup on the server before proposing another patch to this file.</p></Notice>;
-    }
-    case "critical":
-      return <Notice tone="danger" title="The server could not restore this file">{facts("Did not pass", `Restore the file from ${backup}`, "Failed")}{message}</Notice>;
-    case "not_applied":
-      return <Notice tone="danger" title="The server refused this patch">{message}</Notice>;
-    case "unknown":
-      return <Notice tone="warning" title="The outcome isn't known">{message}<p>The patch may or may not have been applied. Check the file on the server before trying again.</p></Notice>;
-    case "rejected":
-    case "expired":
-      return <Notice>{patch.message}</Notice>;
-    default:
-      return null;
-  }
 }

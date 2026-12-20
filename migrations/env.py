@@ -1,4 +1,3 @@
-
 from logging.config import fileConfig
 
 from dotenv import load_dotenv
@@ -6,6 +5,8 @@ from sqlalchemy import engine_from_config
 from sqlalchemy import pool
 import app.memory.models
 import app.conversations
+import app.scalability.jobs
+import app.scalability.patch_store
 from alembic import context
 
 from app.auth.database import Base

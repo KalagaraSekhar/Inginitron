@@ -111,7 +111,6 @@ export type Workspace = {
   patchLog: PatchLogEntry[];
   proposing: boolean;
   propose: (filePath: string, issue: string) => Promise<Patch>;
-  approve: (id: string) => Promise<void>;
   reject: (id: string) => Promise<void>;
 
   draft: Draft;

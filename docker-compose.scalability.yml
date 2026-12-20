@@ -1,0 +1,41 @@
+services:
+  scalability-redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    restart: unless-stopped
+    volumes:
+      - inginitron_redis_data:/data
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  scalability-worker:
+    stop_grace_period: 5m
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.worker
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      REDIS_URL: redis://scalability-redis:6379/0
+      SCALABILITY_REQUIRE_REDIS: "true"
+      WORKER_POLL_SECONDS: "1.5"
+      WORKER_LEASE_SECONDS: "120"
+      WORKER_HEARTBEAT_SECONDS: "30"
+      DB_POOL_SIZE: "3"
+      DB_MAX_OVERFLOW: "2"
+      DEVPILOT_WORKSPACE_ROOT: /srv/inginitron/managed_workspaces
+    volumes:
+      - inginitron_workspaces:/srv/inginitron/managed_workspaces
+    depends_on:
+      scalability-redis:
+        condition: service_healthy
+
+volumes:
+  inginitron_redis_data:
+  inginitron_workspaces:

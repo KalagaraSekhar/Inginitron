@@ -1,19 +1,75 @@
 
 import axios, { type InternalAxiosRequestConfig } from "axios";
 
-const LOCAL_API = "http://127.0.0.1:8765";
+const LOCAL_API = "http://localhost:8765";
 
 /**
  * The packaged Windows app is served from http://tauri.localhost.
- * The API uses a SameSite=strict refresh cookie.
- * Using api.tauri.localhost keeps both sides on the same site.
+ * Keeping the API on api.tauri.localhost makes the refresh cookie same-site.
  */
 const PACKAGED_API = "http://api.tauri.localhost:8765";
 
-export const API_BASE_URL = (
-  (import.meta as ImportMeta & { env?: Record<string, string> }).env?.VITE_API_BASE_URL
-  || (window.location.hostname === "tauri.localhost" ? PACKAGED_API : LOCAL_API)
-).replace(/\/$/, "");
+type ViteRuntimeEnv = {
+  VITE_API_BASE_URL?: string;
+  DEV?: boolean;
+  PROD?: boolean;
+};
+
+const viteEnv = (
+  import.meta as ImportMeta & { env?: ViteRuntimeEnv }
+).env ?? {};
+
+function resolveApiBaseUrl(): string {
+  const configured = viteEnv.VITE_API_BASE_URL?.trim();
+
+  if (configured) {
+    let parsed: URL;
+    try {
+      parsed = new URL(configured);
+    } catch {
+      throw new Error("VITE_API_BASE_URL must be a valid absolute URL.");
+    }
+
+    if (
+      !["http:", "https:"].includes(parsed.protocol)
+      || parsed.username
+      || parsed.password
+      || parsed.search
+      || parsed.hash
+    ) {
+      throw new Error(
+        "VITE_API_BASE_URL must use HTTP(S) and must not contain credentials, a query, or a fragment.",
+      );
+    }
+
+    if (viteEnv.PROD && parsed.protocol !== "https:" && parsed.hostname !== "localhost") {
+      throw new Error("Production VITE_API_BASE_URL must use HTTPS.");
+    }
+
+    return configured.replace(/\/$/, "");
+  }
+
+  const hostname = typeof window === "undefined"
+    ? ""
+    : window.location.hostname;
+
+  if (hostname === "tauri.localhost") {
+    return PACKAGED_API;
+  }
+
+  if (
+    viteEnv.DEV
+    && (hostname === "localhost" || hostname === "127.0.0.1")
+  ) {
+    return LOCAL_API;
+  }
+
+  throw new Error(
+    "VITE_API_BASE_URL is required for hosted builds. Configure it with the backend API origin before building the frontend.",
+  );
+}
+
+export const API_BASE_URL = resolveApiBaseUrl();
 
 // Authenticated user profile
 export type AuthUser = {

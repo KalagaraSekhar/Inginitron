@@ -9,8 +9,8 @@ from fastapi.security import (
     HTTPBearer,
 )
 from sqlalchemy.orm import Session
-
-from app.auth.database import get_db
+from collections.abc import Generator
+from app.auth.database import get_db,session_factory
 from app.auth.models import RefreshSession, User, utc_now
 from app.auth.security import decode_access_token
 
@@ -108,9 +108,12 @@ def get_current_user(
 
 def get_patch_auth_context(
     payload: dict = Depends(get_authenticated_token),
-    db: Session = Depends(get_db),
-) -> tuple[Session, User]:
+) -> Generator[tuple[Session, User], None, None]:
+    # Do not create a database session until the bearer token is valid.
+    db = session_factory()()
 
-    user = get_current_user(payload=payload, db=db)
-
-    return db, user
+    try:
+        user = get_current_user(payload=payload, db=db)
+        yield db, user
+    finally:
+        db.close()

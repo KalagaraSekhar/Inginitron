@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="INGINITRON"><style>.l,.r,.axis,.core,.n1,.n2{animation:6s ease-in-out infinite both;transform-origin:32px 32px}
+.l{animation-name:l}.r{animation-name:r}.axis{stroke-dasharray:40;animation-name:a}.core{animation-name:c}.n1{animation-name:n}.n2{animation-name:n;animation-delay:.25s}
+@keyframes l{0%,100%{transform:translateX(-9px);opacity:0}22%,86%{transform:none;opacity:1}}
+@keyframes r{0%,100%{transform:translateX(9px);opacity:0}22%,86%{transform:none;opacity:1}}
+@keyframes a{0%,12%,100%{stroke-dashoffset:40}34%,88%{stroke-dashoffset:0}}
+@keyframes c{0%,24%,100%{transform:scale(0)}38%,50%,62%,84%{transform:scale(1)}44%,56%{transform:scale(1.12)}}
+@keyframes n{0%,10%,96%,100%{opacity:0}20%,88%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.l,.r,.axis,.core,.n1,.n2{animation:none}}</style><g fill="none" stroke-width="6.5"><path class="l" d="M26 9.5H19L6 32L19 54.5H26" stroke="#3f8cff"/><path class="r" d="M38 9.5H45L58 32L45 54.5H38" stroke="#8f5bff"/></g><path class="axis" d="M32 12V52" stroke="#f2f6ff" stroke-width="3.4"/><circle class="n1" cx="32" cy="9.5" r="4" fill="#f2f6ff"/><circle class="n2" cx="32" cy="54.5" r="4" fill="#f2f6ff"/><path class="core" d="M32 20.5L43.5 32L32 43.5L20.5 32Z" fill="#f2f6ff"/></svg>

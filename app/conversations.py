@@ -56,10 +56,17 @@ class Conversation(Base):
 
 class ConversationMessage(Base):
     __tablename__ = "conversation_messages"
-    __table_args__ = (Index("ix_conversation_messages_conversation_created", "conversation_id", "created_at"),)
+    __table_args__ = (
+        Index("ix_conversation_messages_conversation_created", "conversation_id", "created_at"),
+        Index("ix_conversation_messages_agent_job_id", "agent_job_id"),
+        UniqueConstraint("agent_job_id", "role", name="uq_conversation_messages_agent_job_role"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
     conversation_id: Mapped[str] = mapped_column(String(36), ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False, index=True)
+    agent_job_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("agent_jobs.id", ondelete="SET NULL"), nullable=True
+    )
     role: Mapped[str] = mapped_column(String(20), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
@@ -213,6 +220,9 @@ def persist_chat_turn(
     user_message: str,
     assistant_reply: str,
     project_id: str | None = None,
+    *,
+    agent_job_id: str | None = None,
+    commit: bool = True,
 ) -> None:
     item = db.query(Conversation).filter(
         Conversation.user_id == user_id,
@@ -221,10 +231,32 @@ def persist_chat_turn(
     ).one_or_none()
     if item is None:
         raise HTTPException(status_code=404, detail="Conversation not found in this project.")
+
+    if agent_job_id is not None:
+        existing_roles = {
+            role
+            for (role,) in db.query(ConversationMessage.role).filter(
+                ConversationMessage.agent_job_id == agent_job_id
+            ).all()
+        }
+        if existing_roles == {"user", "assistant"}:
+            return
+        if existing_roles:
+            raise RuntimeError("An incomplete chat turn already exists for this agent job.")
+
     if item.title == "New chat":
         title = " ".join(user_message.split())
         item.title = title[:117] + "..." if len(title) > 120 else title
-    item.messages.append(ConversationMessage(role="user", content=user_message))
-    item.messages.append(ConversationMessage(role="assistant", content=assistant_reply))
+    item.messages.append(
+        ConversationMessage(role="user", content=user_message, agent_job_id=agent_job_id)
+    )
+    item.messages.append(
+        ConversationMessage(role="assistant", content=assistant_reply, agent_job_id=agent_job_id)
+    )
     item.updated_at = utc_now()
-    db.commit()
+    if commit:
+        db.commit()
+    else:
+        # Flush inside the caller's transaction so uniqueness/FK errors occur
+        # before the job is marked successful; the caller controls the commit.
+        db.flush()

@@ -6,7 +6,7 @@ Nothing here executes or changes project code.
 """
 import time
 
-from app.sandbox.runner import run_pytest_sandbox
+from app.sandbox import run_pytest_sandbox
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 

@@ -1,79 +1,49 @@
-
 from pathlib import Path
-
-from mcp.server import MCPServer
 import os
 
-# Resolve the DevPilot project root from this file's location.
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+from mcp.server import MCPServer
+
+DEFAULT_PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(os.getenv("INGINITRON_WORKSPACE_ROOT", str(DEFAULT_PROJECT_ROOT))).expanduser().resolve(strict=True)
 
 IGNORED_DIRS = {
-    ".git",
-    ".venv",
-    "venv",
-    "__pycache__",
-    ".pytest_cache",
-    ".devpilot",
-    "node_modules",
-    "dist",
-    "build",
-    "target",
+    ".git", ".venv", "venv", "env", "__pycache__", ".pytest_cache",
+    ".mypy_cache", ".ruff_cache", ".devpilot", "node_modules", "dist",
+    "build", "target", ".next", "coverage", "backups",
 }
 
 mcp = MCPServer(
-    "DevPilot Repository Server",
+    "INGINITRON Project Workspace Server",
     instructions=(
-        "Read-only tools for inspecting the DevPilot project. "
-        "Never modify project files."
+        "Read-only tools for inspecting only the explicitly selected project workspace. "
+        "Never modify project files or access paths outside that workspace."
     ),
 )
 
 
-
-
 @mcp.tool()
 def list_project_files() -> list[str]:
-    """List source and test files in the DevPilot project."""
+    """List source and test files in the selected project workspace."""
     files: list[str] = []
-
-    for root, dirs, filenames in os.walk(
-        PROJECT_ROOT,
-        topdown=True,
-        followlinks=False,
-    ):
-        # Prune ignored directories before descending.
+    for current, dirs, filenames in os.walk(PROJECT_ROOT, topdown=True, followlinks=False):
+        current_path = Path(current)
         dirs[:] = sorted(
-            dirname
-            for dirname in dirs
-            if dirname not in IGNORED_DIRS
-            and not (Path(root) / dirname).is_symlink()
+            name for name in dirs
+            if name not in IGNORED_DIRS
+            and not (current_path / name).is_symlink()
         )
-
         for filename in sorted(filenames):
             if filename.startswith(".env"):
                 continue
-
-            if filename.endswith((
-                ".devpilot.bak",
-                ".bak",
-                ".backup",
-                ".openai-backup",
-                "~",
-            )):
+            if filename.endswith((".devpilot.bak", ".bak", ".backup", ".openai-backup", "~")):
                 continue
-
-            file_path = Path(root) / filename
-
-            # Never include symbolic links.
-            if file_path.is_symlink():
+            path = current_path / filename
+            if path.is_symlink() or not path.is_file():
                 continue
-
-            relative_path = file_path.relative_to(
-                PROJECT_ROOT
-            ).as_posix()
-
-            files.append(relative_path)
-
+            try:
+                files.append(path.relative_to(PROJECT_ROOT).as_posix())
+            except ValueError:
+                continue
     return sorted(files)
 
 

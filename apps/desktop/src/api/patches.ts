@@ -25,10 +25,6 @@ const body = (scope: Scope) => ({
   proposal_id: scope.proposalId, session_id: scope.sessionId, project_id: scope.projectId,
 });
 
-export async function approvePatch(scope: Scope): Promise<string> {
-  const { data } = await authApi.post<{ message?: string }>("/api/patch/approve", body(scope));
-  return data?.message ?? "Patch processing completed.";
-}
 
 export async function cancelPatch(scope: Scope): Promise<void> {
   await authApi.post("/api/patch/cancel", body(scope));

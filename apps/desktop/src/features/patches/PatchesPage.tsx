@@ -19,7 +19,7 @@ export function PatchesPage() {
   const selected = mine.find((patch) => patch.id === selectedId) ?? mine.find((patch) => patch.status === "waiting") ?? mine[0] ?? null;
 
   return (
-    <Page wide title="Patch review" description="Describe a problem in one file, read the proposed change, then approve or reject it.">
+    <Page wide title="Patch review" description="Generate and review code changes, then apply approved changes manually in your own editor.">
       <div className="patches">
         <div className="patches-side">
           <ProposeForm key={project?.id} />
@@ -47,7 +47,7 @@ export function PatchesPage() {
         </div>
         <div className="patches-main">
           {selected ? <PatchReview key={selected.id} patch={selected} /> : (
-            <EmptyState icon={GitPullRequest} title="No proposal to review">
+            <EmptyState icon={GitPullRequest} title="No proposal to review. Generate a patch to inspect a suggested change.">
               Proposals appear here as a diff. Nothing in the project changes until you approve one.
             </EmptyState>
           )}

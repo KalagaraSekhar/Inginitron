@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "INGINITRON",
-  "version": "0.1.0",
-  "identifier": "com.tauri.dev",
+  "version": "0.2.1",
+  "identifier": "com.kalagara.inginitron",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://127.0.0.1:5173",
@@ -22,7 +22,18 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self'",
+        "img-src": "'self' data:",
+        "font-src": "'self' data:",
+        "connect-src": "'self' ipc: http://ipc.localhost http://127.0.0.1:8765 http://localhost:8765 http://api.tauri.localhost:8765",
+        "object-src": "'none'",
+        "base-uri": "'none'",
+        "form-action": "'none'",
+        "frame-ancestors": "'none'"
+      }
     }
   },
   "bundle": {
@@ -37,6 +48,9 @@
     ],
     "android": {
       "debugApplicationIdSuffix": ".debug"
-    }
-  }
+    },
+    "category": "DeveloperTool",
+    "shortDescription": "AI engineering workspace"
+  },
+  "mainBinaryName": "INGINITRON"
 }
