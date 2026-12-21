@@ -1,31 +1,24 @@
- <div align="center">
+\<div align="center">
 
-  <img src="assets/INGINITRON-logo-square-dark.jpg" alt="INGINITRON Logo" width="190" />
-  # INGINITRON
+&#x20; \<img src="./assets/INGINITRON-logo-square-dark.jpg" alt="INGINITRON Logo" width="190" />
 
-  ### Intelligent Engineering. Autonomous Innovation.
+&#x20; \<h1>INGINITRON\</h1>
 
-  **An AI-powered software engineering platform for understanding codebases, coordinating specialized agents, investigating engineering problems, and assisting developers through controlled, verifiable code changes.**
+&#x20; \<h3>Intelligent Engineering. Autonomous Innovation.\</h3>
 
-  <br />
+&#x20; \<p>     \<strong>       An AI-powered software engineering platform for understanding codebases,       coordinating specialized agents, investigating engineering problems,       and assisting developers through controlled, verifiable code changes.     \</strong>   \</p>
 
-  **UNDERSTAND · ENGINEER · VALIDATE**
+&#x20; \<p>\<strong>UNDERSTAND · ENGINEER · VALIDATE\</strong>\</p>
 
-  <br />
+&#x20; \<p>     \<a href="[https://www.python.org/](https://www.python.org/)">       \<img src="[https://img.shields.io/badge/Python-Backend-3776AB?logo=python&logoColor=white](https://img.shields.io/badge/Python-Backend-3776AB?logo=python\&logoColor=white)" alt="Python" />     \</a>     \<a href="[https://fastapi.tiangolo.com/](https://fastapi.tiangolo.com/)">       \<img src="[https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white](https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi\&logoColor=white)" alt="FastAPI" />     \</a>     \<a href="[https://react.dev/](https://react.dev/)">       \<img src="[https://img.shields.io/badge/React-Frontend-61DAFB?logo=react&logoColor=black](https://img.shields.io/badge/React-Frontend-61DAFB?logo=react\&logoColor=black)" alt="React" />     \</a>     \<a href="[https://vite.dev/](https://vite.dev/)">       \<img src="[https://img.shields.io/badge/Vite-Build_Tool-646CFF?logo=vite&logoColor=white](https://img.shields.io/badge/Vite-Build_Tool-646CFF?logo=vite\&logoColor=white)" alt="Vite" />     \</a>     \<a href="[https://www.postgresql.org/](https://www.postgresql.org/)">       \<img src="[https://img.shields.io/badge/PostgreSQL-Database-4169E1?logo=postgresql&logoColor=white](https://img.shields.io/badge/PostgreSQL-Database-4169E1?logo=postgresql\&logoColor=white)" alt="PostgreSQL" />     \</a>     \<a href="[https://www.docker.com/](https://www.docker.com/)">       \<img src="[https://img.shields.io/badge/Docker-Execution_Isolation-2496ED?logo=docker&logoColor=white](https://img.shields.io/badge/Docker-Execution_Isolation-2496ED?logo=docker\&logoColor=white)" alt="Docker" />     \</a>   \</p>
 
-  [![Python](https://img.shields.io/badge/Python-Backend-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-  [![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-  [![React](https://img.shields.io/badge/React-Frontend-61DAFB?logo=react&logoColor=black)](https://react.dev/)
-  [![Vite](https://img.shields.io/badge/Vite-Build%20Tool-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
-  [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Database-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
-  [![Docker](https://img.shields.io/badge/Docker-Execution%20Isolation-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
-  [![GitHub](https://img.shields.io/badge/GitHub-Repository-181717?logo=github)](https://github.com/KalagaraSekhar/Inginitron)
+&#x20; \<p>     \<a href="[https://github.com/KalagaraSekhar/Inginitron](https://github.com/KalagaraSekhar/Inginitron)">       \<strong>EXPLORE THE REPOSITORY\</strong>     \</a>   \</p>
 
-  <br />
+\</div>
 
-  **[GitHub Repository](https://github.com/KalagaraSekhar/Inginitron)**
+---
 
-</div>
+
 
 ---
 
