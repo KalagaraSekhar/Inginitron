@@ -1,179 +1,477 @@
-# INGINITRON
-### Intelligent Engineering. Autonomous Innovation.
+ <div align="center">
 
-**An AI-powered software engineering platform designed to understand codebases, coordinate specialized AI agents, investigate engineering problems, and assist developers through controlled, verifiable code changes.**
+  <img src="assets/inginitron-logo.webp" alt="INGINITRON Logo" width="190" />
 
-<p align="center">
+  # INGINITRON
+
+  ### Intelligent Engineering. Autonomous Innovation.
+
+  **An AI-powered software engineering platform for understanding codebases, coordinating specialized agents, investigating engineering problems, and assisting developers through controlled, verifiable code changes.**
+
+  <br />
+
   **UNDERSTAND · ENGINEER · VALIDATE**
-</p>
+
+  <br />
+
+  [![Python](https://img.shields.io/badge/Python-Backend-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+  [![FastAPI](https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+  [![React](https://img.shields.io/badge/React-Frontend-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+  [![Vite](https://img.shields.io/badge/Vite-Build%20Tool-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
+  [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Database-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+  [![Docker](https://img.shields.io/badge/Docker-Execution%20Isolation-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
+  [![GitHub](https://img.shields.io/badge/GitHub-Repository-181717?logo=github)](https://github.com/KalagaraSekhar/Inginitron)
+
+  <br />
+
+  **[GitHub Repository](https://github.com/KalagaraSekhar/Inginitron)**
+
+</div>
 
 ---
 
-## Overview
+## 1. Introduction
 
-INGINITRON is an AI-powered software engineering platform that aims to make software development more intelligent, context-aware, and efficient.
+Software engineering is more than writing code. Understanding an unfamiliar codebase, identifying complex problems, investigating dependencies, coordinating development tasks, validating solutions, and maintaining project knowledge are equally important.
 
-Instead of functioning as a conventional AI coding assistant, INGINITRON focuses on understanding the engineering context of a project, coordinating specialized agents, maintaining persistent project knowledge, and supporting developers throughout the software engineering lifecycle.
+**INGINITRON** is an AI-powered software engineering platform designed to bring these activities into a unified, context-aware engineering environment.
 
-The platform combines multi-agent orchestration, repository intelligence, Retrieval-Augmented Generation (RAG), persistent engineering memory, Model Context Protocol (MCP) integration, and controlled code modification workflows.
+Rather than functioning as a conventional conversational coding assistant, INGINITRON combines specialized AI agents, repository intelligence, Retrieval-Augmented Generation (RAG), persistent engineering memory, Model Context Protocol (MCP) integration, and controlled code modification workflows.
 
-Its central principle is simple:
+The platform is designed to help developers move through the software engineering lifecycle with better context, structured assistance, and developer-controlled operations.
 
-**AI should assist engineering decisions while developers retain control over important changes.**
+### Core philosophy
 
-## Core Capabilities
+> AI should understand the engineering context, assist with complex decisions, and propose meaningful changes — while developers retain control over important operations.
 
-### 1. Multi-Agent Orchestration
-- Coordinates specialized AI agents to handle engineering tasks.
-- Supports task delegation and agent collaboration.
-- Provides structured execution and specialist routing.
-- Includes fallback handling for agent execution failures.
+### The three pillars
 
-### 2. Repository Intelligence
-- Inspects Git repositories and project structures.
-- Supports code search and repository exploration.
-- Helps investigate dependencies and code relationships.
-- Provides engineering context for development tasks.
-
-### 3. Persistent Engineering Memory
-- Maintains reusable engineering knowledge.
-- Supports project-aware memory organization.
-- Uses retrieval mechanisms to provide relevant historical context.
-- Supports memory embeddings and metadata.
-
-### 4. Context-Aware RAG
-- Retrieves relevant project information.
-- Improves responses using codebase-specific context.
-- Supports source lookup and project-scoped retrieval.
-- Helps reduce repeated explanations of existing project architecture.
-
-### 5. MCP Integration
-- Integrates Model Context Protocol capabilities.
-- Provides a structured approach to connecting external tools.
-- Supports tool discovery and execution workflows.
-
-### 6. Controlled Code Modification
-- Generates patch proposals instead of silently changing code.
-- Supports explicit developer approval.
-- Includes safe patch handling and rollback workflows.
-- Keeps developers involved in important engineering decisions.
-
-### 7. Sandboxed Execution and Validation
-- Provides an isolated execution architecture.
-- Supports controlled project execution and testing.
-- Includes execution safety and resource-validation components.
-
-### 8. User and Project Management
-- Supports authenticated user workflows.
-- Provides user-owned project organization.
-- Separates project execution contexts.
-- Supports persistent conversations and project associations.
+| Pillar | Purpose |
+|---|---|
+| **UNDERSTAND** | Analyze repositories, project structure, code context, and engineering knowledge. |
+| **ENGINEER** | Coordinate specialized agents, investigate issues, integrate tools, and prepare code changes. |
+| **VALIDATE** | Support testing, verification, quality analysis, and controlled execution workflows. |
 
 ---
 
-## Architecture
+## 2. Platform Capabilities
 
-INGINITRON follows a modular architecture designed around specialized engineering capabilities.
+### 2.1 Multi-Agent Orchestration
 
-```text
-                 INGINITRON PLATFORM
-                         |
-          +--------------+--------------+
-          |              |              |
-      UNDERSTAND      ENGINEER       VALIDATE
-          |              |              |
-     Repository      Multi-Agent     Sandboxed
-     Intelligence    Orchestrator    Execution
-          |              |              |
-     Code Search     Specialist      Automated
-     Dependency      Agents          Testing
-     Analysis        MCP Tools       Verification
-          |              |              |
-          +--------------+--------------+
-                         |
-              Persistent Engineering
-                     Memory
-                         |
-              Context-Aware RAG
-                         |
-                AI Model Providers
+INGINITRON uses a specialized agent architecture to distribute engineering responsibilities across different AI capabilities.
+
+Key capabilities:
+
+- Specialized agent coordination.
+- Task delegation and structured execution.
+- Specialist routing based on engineering requirements.
+- Agent collaboration and response coordination.
+- Tool-assisted engineering workflows.
+- Failure handling and fallback mechanisms.
+- Structured outputs from engineering operations.
+
+The objective is to break complex engineering problems into smaller, manageable responsibilities rather than relying on a single general-purpose response.
+
+### 2.2 Repository Intelligence
+
+Understanding an existing codebase is a fundamental part of software engineering.
+
+INGINITRON includes repository intelligence capabilities designed to provide project-specific engineering context.
+
+Key capabilities:
+
+- Git repository inspection.
+- Project structure exploration.
+- Code search and source discovery.
+- Repository-aware engineering assistance.
+- Dependency and code relationship investigation.
+- Context gathering for development tasks.
+
+This allows engineering assistance to be grounded in the project being investigated.
+
+### 2.3 Persistent Engineering Memory
+
+INGINITRON incorporates persistent engineering memory to reduce repeated explanations and preserve useful project knowledge.
+
+Key capabilities:
+
+- Persistent engineering knowledge.
+- Project-aware memory organization.
+- Memory retrieval and contextual reuse.
+- Embedding-based knowledge retrieval.
+- Metadata-supported memory organization.
+- Historical context for engineering conversations.
+
+The purpose is to make engineering assistance more context-aware across interactions.
+
+### 2.4 Retrieval-Augmented Generation (RAG)
+
+The RAG engine provides a mechanism for retrieving relevant engineering information before generating AI responses.
+
+Key capabilities:
+
+- Project-context retrieval.
+- Relevant source information lookup.
+- Knowledge retrieval for engineering questions.
+- Context-enhanced AI responses.
+- Integration with persistent engineering knowledge.
+
+RAG helps connect AI-generated responses with relevant project information instead of relying exclusively on the model's general knowledge.
+
+### 2.5 Model Context Protocol (MCP) Integration
+
+INGINITRON incorporates Model Context Protocol capabilities to support structured integration with external tools.
+
+Key capabilities:
+
+- MCP-based tool integration.
+- Tool discovery and execution workflows.
+- Structured external capability access.
+- Integration with agent-assisted engineering operations.
+
+MCP provides a standardized approach to extending the platform's tool ecosystem.
+
+### 2.6 Controlled Patch Proposal Engine
+
+Code modification requires more than generating a replacement snippet.
+
+INGINITRON includes a controlled patch proposal workflow designed to keep developers involved in important code changes.
+
+Key capabilities:
+
+- Patch proposal generation.
+- Structured patch handling.
+- Explicit developer approval workflows.
+- Ownership-aware patch operations.
+- Safe patch processing.
+- Rollback-oriented workflows.
+
+**Design principle:** Proposed changes should remain reviewable and developer-controlled rather than being applied silently.
+
+### 2.7 Quality and Engineering Intelligence
+
+The platform includes quality-intelligence components intended to support engineering investigation and validation.
+
+These capabilities contribute to:
+
+- Engineering problem analysis.
+- Quality-oriented investigation.
+- Test-related workflows.
+- Structured validation assistance.
+- Failure analysis and debugging support.
+
+### 2.8 Sandbox and Execution Architecture
+
+The source repository contains sandbox-related execution components designed around isolated project execution.
+
+The architecture includes:
+
+- Docker-based execution isolation.
+- Execution lifecycle management.
+- Resource and execution controls.
+- Remote sandbox client components.
+- Controlled test-execution workflows.
+
+**Deployment note:** Sandbox-related source components should not be interpreted as confirmation that a separate sandbox host is currently deployed or that sandbox execution is enabled in the production environment.
+
+### 2.9 Authentication and Project Management
+
+INGINITRON includes user and project management capabilities to organize engineering work.
+
+Documented responsibilities include:
+
+- Authenticated user workflows.
+- User-owned project organization.
+- Project-specific execution contexts.
+- Project ownership and isolation.
+- Persistent conversations.
+- Project-associated engineering context.
+
+---
+
+## 3. System Architecture
+
+INGINITRON follows a modular architecture that separates user interaction, API functionality, AI orchestration, engineering intelligence, persistence, and supporting infrastructure.
+
+### 3.1 High-Level Architecture
+
+```mermaid
+flowchart TB
+    USER["Developer / User"]
+
+    subgraph FRONTEND["Presentation Layer"]
+        UI["React + Vite Frontend"]
+    end
+
+    subgraph BACKEND["Backend Application"]
+        API["FastAPI Desktop API"]
+        AUTH["Authentication"]
+        PROJECTS["Project Management"]
+        CONVERSATIONS["Conversation Management"]
+    end
+
+    subgraph AI["AI Engineering Layer"]
+        ORCH["Multi-Agent Orchestrator"]
+        SPECIALISTS["Specialized Agents"]
+        MCP["MCP Integration"]
+        PATCH["Patch Proposal Engine"]
+        QUALITY["Quality Intelligence"]
+    end
+
+    subgraph INTELLIGENCE["Engineering Intelligence"]
+        REPO["Repository Intelligence"]
+        RAG["RAG Engine"]
+        MEMORY["Persistent Engineering Memory"]
+        GIT["Git Intelligence"]
+    end
+
+    subgraph STORAGE["Persistence Layer"]
+        PG[("PostgreSQL")]
+        REDIS[("Redis")]
+    end
+
+    MODELS["Configured AI Model Providers"]
+    EXEC["Sandbox / Execution Components"]
+
+    USER --> UI
+    UI --> API
+
+    API --> AUTH
+    API --> PROJECTS
+    API --> CONVERSATIONS
+
+    API --> ORCH
+    ORCH --> SPECIALISTS
+    ORCH --> MCP
+    ORCH --> PATCH
+    ORCH --> QUALITY
+
+    ORCH --> REPO
+    ORCH --> RAG
+    ORCH --> MEMORY
+    REPO --> GIT
+
+    RAG --> MEMORY
+    ORCH --> MODELS
+    QUALITY --> EXEC
+
+    API --> PG
+    API --> REDIS
+    PROJECTS --> PG
+    CONVERSATIONS --> PG
+    MEMORY --> PG
 ```
 
-### Major Architectural Components
+*Conceptual architecture illustrating the major documented platform components. It is not a deployment-level network topology.*
+
+### 3.2 Component Responsibilities
 
 | Component | Responsibility |
 |---|---|
+| Frontend | Developer-facing application interface |
+| FastAPI Backend | API and application functionality |
+| Authentication | Authenticated access workflows |
+| Project Management | User-owned project organization |
+| Conversation Management | Persistent engineering conversations |
 | Agent Orchestrator | Coordinates specialized AI agents |
+| Specialized Agents | Handle delegated engineering responsibilities |
 | RAG Engine | Retrieves relevant engineering context |
-| Repository Intelligence | Analyzes project and Git information |
-| Engineering Memory | Maintains reusable project knowledge |
+| Engineering Memory | Preserves reusable project knowledge |
+| Repository Intelligence | Explores codebases and project structures |
+| Git Intelligence | Supports Git-related repository analysis |
 | MCP Integration | Connects supported external tools |
-| Patch Proposal Engine | Prepares controlled code changes |
-| Sandbox Engine | Supports isolated execution |
-| Authentication | Manages authenticated access |
-| Project Management | Organizes user-owned projects |
-| Desktop API | Provides backend API functionality |
+| Patch Proposal Engine | Prepares reviewable code modifications |
+| Quality Intelligence | Supports engineering quality workflows |
+| Sandbox Components | Provide isolated execution-related functionality |
 
 ---
 
-## Technology Stack
+## 4. Engineering Workflows
 
-The project uses a modular combination of technologies.
+### 4.1 Context-Aware Engineering Workflow
 
-| Category | Technologies |
+```mermaid
+flowchart TD
+    A["Developer submits an engineering task"]
+    B["Application receives the request"]
+    C["Gather project and conversation context"]
+    D["Retrieve relevant engineering knowledge"]
+    E["Agent Orchestrator evaluates the task"]
+    F["Delegate to specialized capabilities"]
+    G["Investigate repository and code context"]
+    H["Generate structured engineering response"]
+    I["Present findings and proposed actions"]
+    J["Developer reviews and decides next step"]
+
+    A --> B --> C --> D --> E --> F
+    F --> G --> H --> I --> J
+```
+
+### 4.2 Multi-Agent Orchestration Workflow
+
+```mermaid
+flowchart TD
+    USER["Engineering Request"]
+    ORCH["Agent Orchestrator"]
+    ROUTER["Task Classification and Routing"]
+
+    subgraph AGENTS["Specialized Agent Layer"]
+        A1["Repository Analysis"]
+        A2["Engineering Investigation"]
+        A3["Quality Analysis"]
+        A4["Tool-Assisted Operations"]
+    end
+
+    COLLECT["Collect Agent Results"]
+    SYNTH["Synthesize Engineering Findings"]
+    RESPONSE["Structured Response"]
+
+    USER --> ORCH --> ROUTER
+    ROUTER --> A1
+    ROUTER --> A2
+    ROUTER --> A3
+    ROUTER --> A4
+
+    A1 --> COLLECT
+    A2 --> COLLECT
+    A3 --> COLLECT
+    A4 --> COLLECT
+
+    COLLECT --> SYNTH --> RESPONSE
+```
+
+### 4.3 RAG and Persistent Memory Workflow
+
+```mermaid
+flowchart TD
+    Q["Engineering Query"]
+    EMBED["Knowledge Representation / Embedding"]
+    RETRIEVE["Relevant Context Retrieval"]
+    MEMORY[("Persistent Engineering Knowledge")]
+    CONTEXT["Assemble Project Context"]
+    MODEL["AI Model"]
+    ANSWER["Context-Aware Response"]
+
+    Q --> EMBED
+    MEMORY --> RETRIEVE
+    EMBED --> RETRIEVE
+    RETRIEVE --> CONTEXT
+    CONTEXT --> MODEL
+    MODEL --> ANSWER
+```
+
+### 4.4 Controlled Patch Proposal Workflow
+
+```mermaid
+flowchart TD
+    A["Identify Required Code Change"]
+    B["Analyze Existing Source"]
+    C["Generate Patch Proposal"]
+    D["Review Proposed Changes"]
+    E{"Developer Approval?"}
+    F["Proceed with Approved Change"]
+    G["Reject or Revise Proposal"]
+    H["Validate Result"]
+    I["Record Outcome"]
+
+    A --> B --> C --> D --> E
+    E -->|Approved| F --> H --> I
+    E -->|Rejected| G
+    G --> C
+```
+
+### 4.5 Deployment Architecture
+
+The deployed application architecture uses Vercel for the frontend and Railway for backend infrastructure.
+
+```mermaid
+flowchart TB
+    USER["Developer / Browser"]
+
+    subgraph VERCEL["Vercel"]
+        FRONTEND["INGINITRON Frontend"]
+        DOMAIN["Frontend Deployment Domain"]
+    end
+
+    subgraph RAILWAY["Railway"]
+        API["INGINITRON API"]
+        POSTGRES[("PostgreSQL")]
+        REDIS[("Redis")]
+    end
+
+    USER --> DOMAIN
+    DOMAIN --> FRONTEND
+    FRONTEND --> API
+
+    API --> POSTGRES
+    API --> REDIS
+```
+
+*Logical deployment overview. Actual connectivity, environment variables, authentication configuration, and service networking depend on the deployed configuration.*
+
+---
+
+## 5. Technology Stack
+
+| Category | Technology |
 |---|---|
-| Backend | Python, FastAPI |
-| Frontend | React, Vite |
+| Backend Language | Python |
+| Backend Framework | FastAPI |
+| Frontend Framework | React |
+| Frontend Build Tool | Vite |
 | Database | PostgreSQL |
 | ORM | SQLAlchemy |
 | Database Migrations | Alembic |
+| Cache / Supporting Infrastructure | Redis |
 | AI Architecture | Multi-Agent Systems |
-| Knowledge Retrieval | RAG |
-| Tool Integration | Model Context Protocol (MCP) |
-| Version Control | Git, GitHub |
-| Testing | Pytest |
-| Execution Isolation | Docker-based sandbox architecture |
+| Knowledge Retrieval | Retrieval-Augmented Generation |
+| Tool Integration | Model Context Protocol |
+| Repository Management | Git |
+| Version Control | GitHub |
+| Automated Testing | Pytest |
+| Execution Isolation Components | Docker |
+| Frontend Deployment | Vercel |
+| Backend Deployment | Railway |
 
-*The exact model provider and integrations depend on the configured environment.*
-
----
-
-## Engineering Principles
-
-INGINITRON is designed around the following principles:
-
-- **Context Awareness:** Understand the project before proposing engineering changes.
-- **Modularity:** Separate engineering responsibilities into specialized components.
-- **Developer Control:** Require approval for sensitive code modifications.
-- **Project Isolation:** Keep user and project contexts appropriately separated.
-- **Reliability:** Validate operations and handle execution failures.
-- **Security:** Apply authentication, authorization, controlled execution, and secure configuration.
-- **Traceability:** Support evidence-based engineering decisions and rollback workflows.
+*Specific AI model providers and external integrations depend on the configured environment.*
 
 ---
 
-## Testing and Quality
+## 6. Backend and Application Design
 
-Testing is an important part of the INGINITRON development process.
+The backend is structured around modular application responsibilities.
 
-The current development milestone achieved:
+### Major application areas
 
-- 207 passing automated tests.
-- Multi-agent orchestration test coverage.
-- MCP integration and failure-handling tests.
-- Repository intelligence tests.
-- Patch proposal and rollback tests.
-- RAG and engineering memory tests.
-- Project ownership and isolation tests.
-- Sandbox execution tests.
+| Area | Purpose |
+|---|---|
+| `app/agents/` | Agent-related capabilities |
+| `app/auth/` | Authentication-related functionality |
+| `app/memory/` | Persistent engineering memory |
+| `app/projects/` | Project management and execution context |
+| `app/quality_intelligence/` | Quality and engineering intelligence |
+| `app/repo_intelligence/` | Repository analysis |
+| `app/sandbox/` | Sandbox-related execution components |
+| `app/conversations.py` | Conversation functionality |
+| `app/desktop_api.py` | FastAPI application entry point |
+| `app/devpilot.py` | Agent and engineering workflow functionality |
+| `app/git_intelligence.py` | Git-related intelligence |
+| `app/patch_proposals.py` | Controlled patch proposals |
+| `app/rag.py` | Retrieval-Augmented Generation |
 
-**Latest recorded test result:** `207 passed`.
+### Database and persistence
+
+The application uses PostgreSQL and SQLAlchemy for persistent application data, with Alembic supporting database schema migrations.
+
+Redis is included in the deployed supporting infrastructure.
+
+The platform's persistence responsibilities include project data, conversations, and engineering knowledge workflows.
 
 ---
 
-## Project Structure
+## 7. Repository Structure
 
-The repository is organized into modular application components.
+The following is the documented high-level repository layout. Individual files and folders may evolve between development milestones.
 
 ```text
 INGINITRON/
@@ -186,6 +484,7 @@ INGINITRON/
 │   ├── quality_intelligence/
 │   ├── repo_intelligence/
 │   ├── sandbox/
+│   │
 │   ├── conversations.py
 │   ├── desktop_api.py
 │   ├── devpilot.py
@@ -195,6 +494,7 @@ INGINITRON/
 │
 ├── apps/
 │   └── desktop/
+│       └── React + Vite frontend
 │
 ├── migrations/
 │   └── versions/
@@ -203,6 +503,7 @@ INGINITRON/
 ├── tests/
 ├── docker/
 ├── sample_project/
+│
 ├── requirements.txt
 ├── alembic.ini
 └── README.md
@@ -210,32 +511,31 @@ INGINITRON/
 
 ---
 
-## Getting Started
+## 8. Local Development Setup
 
 ### Prerequisites
 
-Ensure the following are available:
+Install the following:
 
 - Python 3.11 or later.
 - Node.js and npm.
 - PostgreSQL.
 - Git.
-- An appropriately configured AI model provider.
+- A configured AI model provider.
+- Docker, if working with the sandbox-related execution components.
 
-### 1. Clone the repository
+### Step 1: Clone the repository
 
 ```bash
 git clone https://github.com/KalagaraSekhar/Inginitron.git
 cd Inginitron
 ```
 
-### 2. Create a Python virtual environment
+### Step 2: Create a virtual environment
 
 ```bash
 python -m venv .venv
 ```
-
-Activate it:
 
 **Windows PowerShell**
 
@@ -249,40 +549,46 @@ Activate it:
 source .venv/bin/activate
 ```
 
-### 3. Install Python dependencies
+### Step 3: Install backend dependencies
 
 ```bash
+python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-### 4. Configure environment variables
+### Step 4: Configure environment variables
 
-Use the provided environment example files as a reference.
+Create your local environment configuration using the environment example files available in the repository.
 
-Create your local `.env` configuration and supply the required database connection, authentication settings, and AI provider credentials.
+Configure the required:
 
-Never commit API keys, passwords, database credentials, or other secrets.
+- Database connection settings.
+- Authentication configuration.
+- AI model provider credentials.
+- Supporting service configuration.
 
-### 5. Configure database migrations
+Never commit `.env` files, API keys, passwords, private keys, or production credentials.
 
-After configuring the database connection:
+### Step 5: Apply database migrations
+
+After configuring the database:
 
 ```bash
 python -m alembic upgrade head
 ```
 
-### 6. Install frontend dependencies
+### Step 6: Install frontend dependencies
 
 ```bash
 cd apps/desktop
 npm install
 ```
 
-Use the frontend scripts defined in `apps/desktop/package.json` to start the development application.
+Use the development scripts defined in `apps/desktop/package.json` to start the frontend.
 
-### 7. Run automated tests
+### Step 7: Run automated tests
 
-From the project root:
+From the repository root:
 
 ```bash
 python -m pytest -q
@@ -290,76 +596,181 @@ python -m pytest -q
 
 ---
 
-## Project Status
+## 9. Testing and Quality Assurance
 
-**Development milestone: V7 — Multi-Agent Orchestration**
+Automated testing is an important part of INGINITRON's engineering process.
 
-INGINITRON is under active development. Its architecture and capabilities are evolving as additional engineering workflows, integrations, and validation mechanisms are developed.
+The documented development milestone recorded:
 
-The current implementation includes multi-agent orchestration, MCP integration, repository intelligence, persistent engineering memory, controlled patch proposals, and sandbox-related components.
+**207 passing automated tests.**
+
+The recorded test coverage areas included:
+
+- Multi-agent orchestration.
+- MCP integration.
+- Agent failure handling.
+- Repository intelligence.
+- Patch proposals.
+- Patch rollback workflows.
+- RAG functionality.
+- Persistent engineering memory.
+- Project ownership and isolation.
+- Sandbox execution components.
+
+> The 207-test figure is a previously recorded development milestone, not a claim that the current repository has been freshly tested with that exact result. Run the test suite against the current checkout to establish its present status.
 
 ---
 
-## Roadmap
+## 10. Security and Engineering Principles
 
-Potential future development directions include:
+INGINITRON is designed around several important engineering principles.
 
-- More advanced autonomous engineering workflows.
+| Principle | Implementation Objective |
+|---|---|
+| Context Awareness | Understand the project before proposing changes |
+| Modularity | Separate capabilities into focused components |
+| Developer Control | Keep important modifications reviewable |
+| Project Isolation | Maintain user and project boundaries |
+| Reliability | Handle failures and validate operations |
+| Security | Protect authentication, authorization, and configuration |
+| Traceability | Make engineering actions and outcomes understandable |
+| Extensibility | Support additional agents and external tools |
+
+### Security considerations
+
+- Protect application credentials and API keys.
+- Enforce appropriate authentication and authorization.
+- Preserve user and project ownership boundaries.
+- Validate external tool operations.
+- Apply execution isolation where execution features are enabled.
+- Avoid exposing production secrets in logs or repositories.
+
+---
+
+## 11. Development Milestones
+
+INGINITRON has evolved through multiple engineering stages.
+
+Its documented V7 milestone focuses on multi-agent orchestration.
+
+| Engineering area | Development focus |
+|---|---|
+| Core Application | Backend and frontend foundations |
+| Repository Intelligence | Codebase and Git context |
+| Agent Architecture | Specialized agent capabilities |
+| Engineering Memory | Persistent project knowledge |
+| RAG | Context-aware retrieval |
+| MCP | External tool integration |
+| Patch Proposals | Controlled code modification |
+| Quality Intelligence | Engineering investigation and validation |
+| Deployment | Vercel and Railway infrastructure |
+
+### Current documented milestone
+
+**V7 — Multi-Agent Orchestration**
+
+The repository documents multi-agent orchestration, MCP integration, repository intelligence, persistent engineering memory, controlled patch proposals, and sandbox-related source components.
+
+---
+
+## 12. Roadmap
+
+Potential future development directions:
+
+- Advanced autonomous engineering workflows.
 - Expanded specialist agent capabilities.
-- Deeper repository dependency and impact analysis.
-- Improved engineering memory and retrieval.
-- Expanded MCP tool integrations.
-- Stronger sandbox isolation and execution controls.
-- Enhanced code quality and security intelligence.
-- Improved developer experience and collaboration.
+- Improved repository dependency and impact analysis.
+- More capable engineering memory and retrieval.
+- Additional MCP integrations.
+- Improved code quality and security intelligence.
+- More comprehensive validation workflows.
+- Enhanced developer collaboration.
+- Stronger observability and operational diagnostics.
+- Improved scalability and reliability.
+
+These are development directions, not claims that all listed capabilities are currently implemented.
 
 ---
 
-## Contributing
+## 13. Contributing
 
 Contributions, suggestions, bug reports, and engineering discussions are welcome.
 
-If you would like to contribute:
+To contribute:
 
 1. Fork the repository.
-2. Create a feature branch.
-3. Implement your changes.
-4. Add or update automated tests.
-5. Submit a pull request with a clear description.
+2. Create a dedicated feature branch.
+3. Implement the proposed improvement.
+4. Add or update relevant tests.
+5. Verify the changes locally.
+6. Submit a pull request with a clear description.
 
-Please avoid including secrets, private credentials, or sensitive project data in contributions.
-
----
-
-## Security
-
-Security is an important design consideration.
-
-Please do not report vulnerabilities publicly with exploitable details. Use a private reporting channel when one is configured for the project.
-
-Never commit credentials, API keys, private keys, or production database connection strings.
+Please avoid committing credentials, private configuration, production data, or sensitive project information.
 
 ---
 
-## License
+## 14. Security Reporting
 
-A license has not yet been specified. All rights are reserved by default until a license is added to this repository.
+Security is an important consideration for an AI-powered engineering platform.
+
+Please avoid publishing exploitable vulnerability details publicly.
+
+Use a private security reporting channel when one is configured for the repository.
+
+Never commit:
+
+- API keys.
+- Authentication secrets.
+- Database credentials.
+- Private keys.
+- Production environment files.
+- Sensitive user or project data.
 
 ---
 
-## Project Information
+## 15. License
 
-**Project:** INGINITRON  
-**Tagline:** Intelligent Engineering. Autonomous Innovation.  
-**Focus:** AI-Powered Software Engineering  
-**Architecture:** Multi-Agent Engineering Platform  
-**Current Milestone:** V7 — Multi-Agent Orchestration  
-**Repository:** https://github.com/KalagaraSekhar/Inginitron
+A license has not yet been specified in the repository.
+
+Until an explicit license is added, all rights are reserved by default. Please do not assume that the project is open-source or available for unrestricted reuse.
 
 ---
 
-<p align="center">
+## 16. Project Information
+
+| Field | Details |
+|---|---|
+| Project Name | INGINITRON |
+| Tagline | Intelligent Engineering. Autonomous Innovation. |
+| Category | AI-Powered Software Engineering |
+| Architecture | Multi-Agent Engineering Platform |
+| Backend | Python, FastAPI |
+| Frontend | React, Vite |
+| Database | PostgreSQL |
+| Supporting Infrastructure | Redis |
+| AI Capabilities | Multi-Agent Systems, RAG, MCP |
+| Deployment | Vercel + Railway |
+| Development Milestone | V7 — Multi-Agent Orchestration |
+| Repository | [KalagaraSekhar/Inginitron](https://github.com/KalagaraSekhar/Inginitron) |
+
+---
+
+<div align="center">
+
+  <img src="INGINITRON-logo-dark.jpg" alt="INGINITRON" width="125" />
+
+  # INGINITRON
+
   **UNDERSTAND · ENGINEER · VALIDATE**
-  
+
   *Building a more intelligent way to engineer software.*
-</p>
+
+  <br />
+
+  **Intelligent Engineering. Autonomous Innovation.**
+
+  <br />
+
+  [Explore the Repository](https://github.com/KalagaraSekhar/Inginitron)
+
+</div>
