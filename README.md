@@ -1,6 +1,6 @@
  <div align="center">
 
-  <img src="assets/inginitron-logo.webp" alt="INGINITRON Logo" width="190" />
+  <img src="INGINITRON-logo-dark.jpg" alt="INGINITRON Logo" width="190" />
 
   # INGINITRON
 
