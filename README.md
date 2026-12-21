@@ -1,7 +1,6 @@
  <div align="center">
 
-  <img src="INGINITRON-logo-square-dark.jpeg" alt="INGINITRON Logo" width="190" />
-
+  <img src="assets/INGINITRON-logo-square-dark.jpg" alt="INGINITRON Logo" width="190" />
   # INGINITRON
 
   ### Intelligent Engineering. Autonomous Innovation.
