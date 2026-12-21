@@ -1,5 +1,9 @@
-![INGINITRON Logo](<img width="196" height="196" alt="INGINITRON-logo-square-dark" src="https://github.com/user-attachments/assets/35d95aaa-3a6a-434d-81e5-5b06f5725ffd" />
-)
+![INGINITRON Logo]
+ <p align="center">
+  <img width="196" height="196" alt="INGINITRON Logo" src="https://github.com/user-attachments/assets/35d95aaa-3a6a-434d-81e5-5b06f5725ffd" />
+</p>
+
+
 
 # INGINITRON
 
@@ -755,8 +759,11 @@ Until an explicit license is added, all rights are reserved by default. Please d
 
 <div align="center">
 
- <img src="<img width="2048" height="2048" alt="INGINITRON-logo-square-dark" src="https://github.com/user-attachments/assets/d09257a0-8e94-498b-b1d7-6210e9e826d0" />
-" alt="INGINITRON Logo" width="190" />
+ <p align="center">
+  <img width="196" height="196" alt="INGINITRON Logo" src="https://github.com/user-attachments/assets/35d95aaa-3a6a-434d-81e5-5b06f5725ffd" />
+</p>
+
+
 
   # INGINITRON
 
