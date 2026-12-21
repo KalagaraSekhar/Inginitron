@@ -756,7 +756,7 @@ Until an explicit license is added, all rights are reserved by default. Please d
 
 <div align="center">
 
-  <img src="INGINITRON-logo-dark.jpg" alt="INGINITRON" width="125" />
+ <img src="assets/INGINITRON-logo-square-dark.jpg" alt="INGINITRON Logo" width="190" />
 
   # INGINITRON
 
