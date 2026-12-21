@@ -1,4 +1,4 @@
-![INGINITRON Logo](<img width="2048" height="2048" alt="INGINITRON-logo-square-dark" src="https://github.com/user-attachments/assets/35d95aaa-3a6a-434d-81e5-5b06f5725ffd" />
+![INGINITRON Logo](<img width="196" height="196" alt="INGINITRON-logo-square-dark" src="https://github.com/user-attachments/assets/35d95aaa-3a6a-434d-81e5-5b06f5725ffd" />
 )
 
 # INGINITRON
