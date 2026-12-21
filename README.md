@@ -1,4 +1,3 @@
-![INGINITRON Logo]
  <p align="center">
   <img width="196" height="196" alt="INGINITRON Logo" src="https://github.com/user-attachments/assets/35d95aaa-3a6a-434d-81e5-5b06f5725ffd" />
 </p>
@@ -760,7 +759,7 @@ Until an explicit license is added, all rights are reserved by default. Please d
 <div align="center">
 
  <p align="center">
-  <img width="196" height="196" alt="INGINITRON Logo" src="https://github.com/user-attachments/assets/35d95aaa-3a6a-434d-81e5-5b06f5725ffd" />
+  <img width="196" height="196"  src="https://github.com/user-attachments/assets/35d95aaa-3a6a-434d-81e5-5b06f5725ffd" />
 </p>
 
 
